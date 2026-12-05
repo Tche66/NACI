@@ -19,6 +19,24 @@
       ]
     },
     {
+      "date": "05/12/2026",
+      "type": "Special Weekend 3h",
+      "gagnants": [
+        61,
+        17,
+        57,
+        5,
+        2
+      ],
+      "machine": [
+        54,
+        62,
+        81,
+        22,
+        65
+      ]
+    },
+    {
       "date": "04/12/2026",
       "type": "Digital Reveil 7h",
       "gagnants": [
@@ -276985,5 +277003,5 @@
       ]
     }
   ],
-  "lastUpdate": "2026-12-05T01:28:55.798Z"
+  "lastUpdate": "2026-12-05T04:39:32.440Z"
 }
