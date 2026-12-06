@@ -1,6 +1,42 @@
 {
   "draws": [
     {
+      "date": "06/12/2026",
+      "type": "Special Weekend 1h",
+      "gagnants": [
+        32,
+        44,
+        34,
+        84,
+        60
+      ],
+      "machine": [
+        51,
+        49,
+        89,
+        56,
+        26
+      ]
+    },
+    {
+      "date": "06/12/2026",
+      "type": "Special Weekend 3h",
+      "gagnants": [
+        16,
+        88,
+        41,
+        64,
+        36
+      ],
+      "machine": [
+        32,
+        86,
+        68,
+        37,
+        12
+      ]
+    },
+    {
       "date": "05/12/2026",
       "type": "Special Weekend 1h",
       "gagnants": [
@@ -277165,5 +277201,5 @@
       ]
     }
   ],
-  "lastUpdate": "2026-12-06T00:42:40.069Z"
+  "lastUpdate": "2026-12-06T04:12:52.831Z"
 }
