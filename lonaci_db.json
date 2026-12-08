@@ -1,6 +1,42 @@
 {
   "draws": [
     {
+      "date": "08/12/2026",
+      "type": "Digital Reveil 7h",
+      "gagnants": [
+        12,
+        32,
+        60,
+        61,
+        79
+      ],
+      "machine": [
+        2,
+        82,
+        67,
+        11,
+        46
+      ]
+    },
+    {
+      "date": "08/12/2026",
+      "type": "Soleil",
+      "gagnants": [
+        47,
+        29,
+        7,
+        74,
+        62
+      ],
+      "machine": [
+        3,
+        1,
+        13,
+        66,
+        36
+      ]
+    },
+    {
       "date": "07/12/2026",
       "type": "Digital Reveil 7h",
       "gagnants": [
@@ -277525,5 +277561,5 @@
       ]
     }
   ],
-  "lastUpdate": "2026-12-08T06:19:43.029Z"
+  "lastUpdate": "2026-12-08T08:29:36.251Z"
 }
