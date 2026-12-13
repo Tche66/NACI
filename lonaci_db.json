@@ -19,6 +19,24 @@
       ]
     },
     {
+      "date": "13/12/2026",
+      "type": "Special Weekend 3h",
+      "gagnants": [
+        38,
+        5,
+        70,
+        37,
+        58
+      ],
+      "machine": [
+        53,
+        48,
+        60,
+        78,
+        69
+      ]
+    },
+    {
       "date": "12/12/2026",
       "type": "Special Weekend 1h",
       "gagnants": [
@@ -278389,5 +278407,5 @@
       ]
     }
   ],
-  "lastUpdate": "2026-12-13T02:11:49.780Z"
+  "lastUpdate": "2026-12-13T05:28:05.940Z"
 }
