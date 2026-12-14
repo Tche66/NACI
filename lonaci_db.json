@@ -1,6 +1,24 @@
 {
   "draws": [
     {
+      "date": "14/12/2026",
+      "type": "Digital Reveil 7h",
+      "gagnants": [
+        24,
+        56,
+        82,
+        23,
+        17
+      ],
+      "machine": [
+        67,
+        72,
+        53,
+        33,
+        70
+      ]
+    },
+    {
       "date": "13/12/2026",
       "type": "Special Weekend 1h",
       "gagnants": [
@@ -278569,5 +278587,5 @@
       ]
     }
   ],
-  "lastUpdate": "2026-12-14T04:46:17.421Z"
+  "lastUpdate": "2026-12-14T08:25:27.289Z"
 }
