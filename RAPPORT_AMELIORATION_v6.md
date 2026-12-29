@@ -242,3 +242,23 @@ Rejeu walk-forward du moteur de production sur les 15 701 tirages scorés (aprè
 | Heures ★, fold C | 1 676 | 6,90 % ×1,242 | 6,61 % ×1,189 | **−9,3 %** | −15,9 % | −29,6 % |
 
 Lecture : jouer toutes les heures perd ~39–45 % des mises en espérance ; jouer seulement les heures ★ (12,5 % des tirages) réduit la perte à ~13 % (ch5) / ~9 % en période récente — toujours négatif (la table des gains restitue ~55 % au hasard), mais 3 à 4 fois moins mal. Le non-Digital est au hasard (×1,00) et le plus perdant : c'est le segment à ne pas jouer. Probabilité « ≥3 bons » en règle DC réelle (max) sur un ticket de la roue : 0,57 % par heure Digital récente (le 2,11 % de la section 7 était en comptage union gagnants∪machine, sans valeur de paiement).
+
+---
+
+## 12. ROI positif : scan exhaustif + cotes officielles vérifiées (expériences 24–24b)
+
+Demande : « je veux que ce soit positif ». Réponse en trois temps : vérifier les gains réels, scanner **tous** les types de paris (y compris les paris de position PN/Turbo, jamais testés car la base conserve l'ordre de tirage des boules), puis conclure sur les chiffres.
+
+### 12.1 Cotes officielles vérifiées — notre table DC était fausse
+
+Pages officielles consultées le 29/12/2026 : lonaci.ci/loto_bonheur et lotobonheur.ci/distribution-des-gains. Les cotes Chance/1N–5N codées sont exactes, mais la **Double Chance paie deux cotes séparées** (gagnants / machines) : 1N 6/4, 2N 140/100, 3N 1 200/800, 4N 3 000/2 000, 5N 30 000/10 000 (×100 pour une mise de 100). Notre ancienne table codait une valeur unique = 50 % du gain normal, ce qui **surestimait les gains machine** (réellement 20 % pour Chance 5 DC) et sous-estimait les gains gagnants (60 %). **Corrigé** dans `server.js` (`PARIS_TABLE` gains/gainsM, helper `betGainDC`, règlements `/api/mes-paris` et création de pari, backtest intégré). Pour Chance+ DC, les ratios sont déduits des types exacts (ch3/ch4 : 0,6/0,4 ; ch5 : 0,6/0,2) — inférence signalée dans le code, les pages officielles ne publient que les cotes exactes DC.
+
+Effet mesuré (expérience 24, ticket Bot top5) : le ROI ch5dc Digital récent passe de −29,9 % (ancien code) à **−42,3 %** (cotes réelles). Conséquence pratique : **la Chance 5+ sans DC est désormais le type le moins mauvais** partout (−25,7 % Digital récent, −9,3 % sur heures ★ récentes), la DC n'apporte plus rien tant les gains machine sont faibles.
+
+### 12.2 Paris de position : un vrai biais au slot 1, mais pas de ROI positif
+
+Les gagnants sont stockés dans l'ordre de tirage — PN (premier numéro, cote 55 → 5 500/100) et Turbo sont testables. Fréquences par slot (Digital 2024+, 4 345 tirages) : le **slot 1 a un biais propre et persistant** (χ² = 209 vs seuil ~112, corrélation split-half 0,377, meilleur numéro 44 à 1,82 % — exactement le seuil de rentabilité du PN cote 55). Mais en walk-forward, le choix du numéro PN est instable d'un régime à l'autre : argmax brut ×0,87 (fold B) / ×1,57 (fold C) ; variantes à décroissance ≤ ×1,20 en B et ≤ ×1,44 en C — toujours sous le ×1,64 requis. Meilleur ROI robuste ≈ −31 %. **PN rejeté.** Turbo 2 : 0 coup en fold B, ~0 en C — événement trop rare, **écarté**. Les formules PERM/Champ, elles, ont exactement la même espérance par franc que les paris simples : aucun gain possible de ce côté.
+
+### 12.3 Verdict ROI
+
+Avec les cotes officielles, **tous les types de paris ont une espérance négative** sur les données mesurées : il faudrait une précision ×1,6–1,8 selon le type (ex. 9,09 % sur 1N, 1,82 % sur PN) alors que le maximum validé est ×1,25. Le moins mauvais reste le ticket unique Chance 5+ sur heures ★ récentes (−9,3 %). Un ROI positif durable exigerait un biais environ deux fois plus fort que celui présent dans les 16 201 tirages — mathématiquement hors de portée de tout programme sur cette base, le nôtre inclus. Ce que le programme garantit désormais : des gains calculés aux **vraies cotes**, la sélection des heures qui divise la perte par ~4, et aucun chiffre inventé.

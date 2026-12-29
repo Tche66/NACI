@@ -14,13 +14,15 @@ const pct = (x) => (100 * x).toFixed(2) + "%";
 const chrono = db.draws.slice().reverse(), N = chrono.length;
 const isDig = (t) => t.startsWith("Digital");
 function foldOf(i) { return i < Math.floor(N / 3) ? "A" : (i < Math.floor(2 * N / 3) ? "B" : "C"); }
-const GAINS = { ch5: { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 }, ch5dc: { 2: 1000, 3: 5000, 4: 100000, 5: 2500000 } };
-function gainDC(ticket, d, table) {
+// Cotes DC officielles separees gagnants/machines (lonaci.ci, verifiees 29/12/2026):
+// on paie le meilleur des deux gains. ch5dc: ratios 0,6/0,2 deduits des cotes 5N DC.
+const GAINS = { ch5: { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 }, ch5dcW: { 2: 1200, 3: 6000, 4: 120000, 5: 3000000 }, ch5dcM: { 2: 400, 3: 2000, 4: 40000, 5: 1000000 } };
+function gainDC(ticket, d, kind) {
   const g = new Set(d.gagnants || []), m = new Set(d.machine || []);
   let hg = 0, hm = 0;
   for (const n of ticket) { if (g.has(n)) hg++; else if (m.has(n)) hm++; }
-  const hits = table === GAINS.ch5dc ? Math.max(hg, hm) : hg;
-  return GAINS[table === GAINS.ch5dc ? "ch5dc" : "ch5"][hits] || 0;
+  if (kind === "ch5dc") return Math.max(GAINS.ch5dcW[hg] || 0, GAINS.ch5dcM[hm] || 0);
+  return GAINS.ch5[hg] || 0;
 }
 
 const st = app.newStatisticalState();
@@ -55,12 +57,12 @@ for (let i = 0; i < N; i++) {
     for (let k = 0; k < 10; k++) if (win.has(top10[k])) { h10++; if (k < 5) h5++; }
     const top5 = top10.slice(0, 5);
     const wheel = app.buildTicketWheels(top10).tickets3;
-    const gCh5 = gainDC(top5, d, GAINS.ch5);
-    const gCh5dc = gainDC(top5, d, GAINS.ch5dc);
+    const gCh5 = gainDC(top5, d, "ch5");
+    const gCh5dc = gainDC(top5, d, "ch5dc");
     let gWheel = 0, wheelDC3 = false;
     const mSet = new Set(d.machine || []);
     for (const t of wheel) {
-      gWheel += gainDC(t, d, GAINS.ch5dc);
+      gWheel += gainDC(t, d, "ch5dc");
       let hg = 0, hm = 0;
       for (const n of t) { if (win.has(n)) hg++; else if (mSet.has(n)) hm++; }
       if (Math.max(hg, hm) >= 3) wheelDC3 = true;

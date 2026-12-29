@@ -57,24 +57,35 @@ function loadOrTrainLSTM(db) {
 const HISTORY_PATH = getDataPath("historique_predictions.json");
 const BETS_PATH = getDataPath("mes_paris.json");
 
+// DC officiel: deux cotes separees (gagnants / machines), on paie le
+// MEILLEUR des deux gains. Cotes exactes publiees sur lonaci.ci (Option 2
+// Double Chance) et lotobonheur.ci/distribution-des-gains, verifies le
+// 29/12/2026: 1N 6/4, 2N 140/100, 3N 1200/800, 4N 3000/2000, 5N 30000/10000.
+// Chance+ DC: ratios deduits des types exacts (ch3/ch4: 0,6/0,4 comme
+// 3N/4N; ch5: 0,6/0,2 car 5N DC = 30000/10000 face a Chance5+ 50000).
 const PARIS_TABLE = {
   "1n":    { label: "1 numero",       pick: 1, gains: { 1: 1100 } },
-  "1ndc":  { label: "1 numero DC",    pick: 1, gains: { 1: 550 } },
+  "1ndc":  { label: "1 numero DC",    pick: 1, gains: { 1: 600 }, gainsM: { 1: 400 } },
   "2n":    { label: "2 numeros",      pick: 2, gains: { 2: 24000 } },
-  "2ndc":  { label: "2 numeros DC",   pick: 2, gains: { 2: 12000 } },
+  "2ndc":  { label: "2 numeros DC",   pick: 2, gains: { 2: 14000 }, gainsM: { 2: 10000 } },
   "3n":    { label: "3 numeros",      pick: 3, gains: { 3: 200000 } },
-  "3ndc":  { label: "3 numeros DC",   pick: 3, gains: { 3: 100000 } },
+  "3ndc":  { label: "3 numeros DC",   pick: 3, gains: { 3: 120000 }, gainsM: { 3: 80000 } },
   "4n":    { label: "4 numeros",      pick: 4, gains: { 4: 500000 } },
-  "4ndc":  { label: "4 numeros DC",   pick: 4, gains: { 4: 250000 } },
+  "4ndc":  { label: "4 numeros DC",   pick: 4, gains: { 4: 300000 }, gainsM: { 4: 200000 } },
   "5n":    { label: "5 numeros",      pick: 5, gains: { 5: 4000000 } },
-  "5ndc":  { label: "5 numeros DC",   pick: 5, gains: { 5: 2000000 } },
+  "5ndc":  { label: "5 numeros DC",   pick: 5, gains: { 5: 3000000 }, gainsM: { 5: 1000000 } },
   "ch3":   { label: "Chance 3+",      pick: 3, gains: { 2: 6000, 3: 175000 } },
-  "ch3dc": { label: "Chance 3+ DC",   pick: 3, gains: { 2: 3000, 3: 87500 } },
+  "ch3dc": { label: "Chance 3+ DC",   pick: 3, gains: { 2: 3600, 3: 105000 }, gainsM: { 2: 2400, 3: 70000 } },
   "ch4":   { label: "Chance 4+",      pick: 4, gains: { 2: 3000, 3: 30000, 4: 1000000 } },
-  "ch4dc": { label: "Chance 4+ DC",   pick: 4, gains: { 2: 1500, 3: 15000, 4: 500000 } },
+  "ch4dc": { label: "Chance 4+ DC",   pick: 4, gains: { 2: 1800, 3: 18000, 4: 600000 }, gainsM: { 2: 1200, 3: 12000, 4: 400000 } },
   "ch5":   { label: "Chance 5+",      pick: 5, gains: { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 } },
-  "ch5dc": { label: "Chance 5+ DC",   pick: 5, gains: { 2: 1000, 3: 5000, 4: 100000, 5: 2500000 } },
+  "ch5dc": { label: "Chance 5+ DC",   pick: 5, gains: { 2: 1200, 3: 6000, 4: 120000, 5: 3000000 }, gainsM: { 2: 400, 3: 2000, 4: 40000, 5: 1000000 } },
 };
+function betGainDC(pari, hW, hM, mise) {
+  const gW = pari.gains[hW] || 0;
+  const gM = pari.gainsM ? (pari.gainsM[hM] || 0) : 0;
+  return Math.max(gW, gM) * (mise / 100);
+}
 
 function loadBets() {
   if (!fs.existsSync(BETS_PATH)) return { bets: [], budget: { total: 0, daily: 0 } };
@@ -1059,19 +1070,19 @@ app.post("/api/backtest-custom", (req, res) => {
     if (db.draws.length < 200) return res.json({ error: "Pas assez de donnees" });
     const state = loadLearnState();
 
-    const PARIS = {
+    const PARIS = { // cotes DC officielles separees G/M (voir PARIS_TABLE)
       "1n":   { pick: 1, gains: { 1: 1100 } },
-      "1ndc": { pick: 1, gains: { 1: 550 } },
+      "1ndc": { pick: 1, gains: { 1: 600 }, gainsM: { 1: 400 } },
       "2n":   { pick: 2, gains: { 2: 24000 } },
-      "2ndc": { pick: 2, gains: { 2: 12000 } },
+      "2ndc": { pick: 2, gains: { 2: 14000 }, gainsM: { 2: 10000 } },
       "3n":   { pick: 3, gains: { 3: 200000 } },
-      "3ndc": { pick: 3, gains: { 3: 100000 } },
+      "3ndc": { pick: 3, gains: { 3: 120000 }, gainsM: { 3: 80000 } },
       "ch3":  { pick: 3, gains: { 2: 6000, 3: 175000 } },
-      "ch3dc":{ pick: 3, gains: { 2: 3000, 3: 87500 } },
+      "ch3dc":{ pick: 3, gains: { 2: 3600, 3: 105000 }, gainsM: { 2: 2400, 3: 70000 } },
       "ch4":  { pick: 4, gains: { 2: 3000, 3: 30000, 4: 1000000 } },
-      "ch4dc":{ pick: 4, gains: { 2: 1500, 3: 15000, 4: 500000 } },
+      "ch4dc":{ pick: 4, gains: { 2: 1800, 3: 18000, 4: 600000 }, gainsM: { 2: 1200, 3: 12000, 4: 400000 } },
       "ch5":  { pick: 5, gains: { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 } },
-      "ch5dc":{ pick: 5, gains: { 2: 1000, 3: 5000, 4: 100000, 5: 2500000 } },
+      "ch5dc":{ pick: 5, gains: { 2: 1200, 3: 6000, 4: 120000, 5: 3000000 }, gainsM: { 2: 400, 3: 2000, 4: 40000, 5: 1000000 } },
     };
     const pari = PARIS[mode] || PARIS["ch4dc"];
     const pickN = pari.pick;
@@ -1188,9 +1199,18 @@ app.post("/api/backtest-custom", (req, res) => {
       if (useSrcIA && iaNums.length > 0) hitDist.ia[Math.min(iaH, pickN)]++;
       if (useSrcLSTM && lstmNums.length > 0) hitDist.lstm[Math.min(lstmH, pickN)]++;
 
-      const botGain = useSrcBot ? (gainsTable[Math.min(botH, pickN)] || 0) * (mise / 100) : 0;
-      const iaGain = (useSrcIA && iaNums.length > 0) ? (gainsTable[Math.min(iaH, pickN)] || 0) * (mise / 100) : 0;
-      const lstmGain = (useSrcLSTM && lstmNums.length > 0) ? (gainsTable[Math.min(lstmH, pickN)] || 0) * (mise / 100) : 0;
+      // Gains DC: deux cotes separees G/M, meilleur des deux gains
+      function gainFor(nums) {
+        const hW = countHitsStd(nums, target.gagnants);
+        if (!(isDC && hasMachine)) return (gainsTable[Math.min(hW, pickN)] || 0) * (mise / 100);
+        const hM = countHitsStd(nums, mach);
+        const gW = gainsTable[Math.min(hW, pickN)] || 0;
+        const gM = pari.gainsM ? (pari.gainsM[Math.min(hM, pickN)] || 0) : 0;
+        return Math.max(gW, gM) * (mise / 100);
+      }
+      const botGain = useSrcBot ? gainFor(botNums) : 0;
+      const iaGain = (useSrcIA && iaNums.length > 0) ? gainFor(iaNums) : 0;
+      const lstmGain = (useSrcLSTM && lstmNums.length > 0) ? gainFor(lstmNums) : 0;
       totalGainBot += botGain;
       totalGainIA += iaGain;
       totalGainLSTM += lstmGain;
@@ -1519,7 +1539,7 @@ app.get("/api/mes-paris", (req, res) => {
     const hitsG = nums.filter(n => gagnants.includes(n)).length;
     const hitsM = isDC ? nums.filter(n => machine.includes(n)).length : 0;
     const totalHits = isDC ? Math.max(hitsG, hitsM) : hitsG; // DC: meilleur des deux matchs, jamais la somme
-    const gain = (pari.gains[totalHits] || 0) * (bet.mise / 100);
+    const gain = betGainDC(pari, hitsG, hitsM, bet.mise);
     bet.resolved = true;
     bet.resultat = gagnants;
     bet.machine = machine;
@@ -1623,7 +1643,7 @@ app.post("/api/placer-pari", (req, res) => {
     const hitsG = pickNums.filter(n => gagnants.includes(n)).length;
     const hitsM = isDC ? pickNums.filter(n => machine.includes(n)).length : 0;
     const totalHits = isDC ? Math.max(hitsG, hitsM) : hitsG; // DC: meilleur des deux matchs, jamais la somme
-    const gain = (pari.gains[totalHits] || 0) * (mise / 100);
+    const gain = betGainDC(pari, hitsG, hitsM, mise);
     bet.resolved = true;
     bet.resultat = gagnants;
     bet.machine = machine;
