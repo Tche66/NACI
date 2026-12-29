@@ -81,10 +81,11 @@ function submitAuth(e) {
     ok.textContent = curMode === 'login' ? 'Connexion réussie, redirection…' : 'Compte créé ! Redirection vers l\'application…';
     ok.style.display = 'block';
     setTimeout(() => { window.location.href = '/app.html'; }, 700);
-  }).catch(() => { btn.disabled = false; showErr('Erreur réseau. Réessayez.'); });
+  }).catch(() => { btn.disabled = false; showErr('Connexion au serveur impossible. Lancez le serveur NACI avec « npm start » puis ouvrez cette page via l’adresse du serveur (en local : http://localhost:3000/login.html), pas comme fichier ouvert directement.'); });
   return false;
 }
 if (location.hash === '#register') mode('register');
+if (location.protocol === 'file:') showErr('Page ouverte comme fichier local : le serveur NACI doit tourner pour créer un compte. Lancez « npm start » puis ouvrez http://localhost:3000/login.html.');
 fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => r.json()).then(d => {
   if (d.user) window.location.href = '/app.html';
 }).catch(() => {});
