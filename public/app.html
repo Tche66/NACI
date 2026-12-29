@@ -214,7 +214,7 @@ function renderAccount(){
   var updateBtn=document.getElementById('btnUpdate');
   var adminBtn=document.getElementById('adminBtn');
   var planLbl=currentUser.role==='admin'?'Admin':(currentUser.plan==='premium'?'Premium':'Gratuit');
-  if(badge)badge.textContent=currentUser.email+' • '+planLbl;
+  if(badge)badge.textContent=(currentUser.phone||currentUser.identifier||currentUser.email||'Compte')+' • '+planLbl;
   if(premiumBtn)premiumBtn.style.display=isPremiumUser()?'none':'inline-block';
   if(updateBtn)updateBtn.style.display=currentUser.role==='admin'?'inline-block':'none';
   if(adminBtn)adminBtn.style.display=currentUser.role==='admin'?'inline-block':'none';

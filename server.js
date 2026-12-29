@@ -187,7 +187,44 @@ function saveBets(data, userId) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
 }
-function publicUser(u) { return u ? { id: u.id, email: u.email, plan: u.plan, role: u.role, createdAt: u.createdAt } : null; }
+function normalizePhone(value) {
+  let p = String(value || "").trim().replace(/[\s()./-]/g, "");
+  if (p.startsWith("00")) p = "+" + p.slice(2);
+  if (/^0\d{9}$/.test(p)) p = "+225" + p;
+  else if (/^225\d{10}$/.test(p)) p = "+" + p;
+  return p;
+}
+function isValidPhone(value) {
+  return /^\+?\d{8,15}$/.test(normalizePhone(value));
+}
+function formatPhone(value) {
+  if (!value) return "";
+  const p = String(value);
+  if (/^\+225\d{10}$/.test(p)) {
+    const n = p.slice(4);
+    return "+225 " + n.replace(/(\d{2})(?=\d)/g, "$1 ");
+  }
+  return p.replace(/(\d{2})(?=\d)/g, "$1 ");
+}
+function storedPhone(u) {
+  if (!u) return null;
+  if (u.phone) return normalizePhone(u.phone);
+  if (u.email && isValidPhone(u.email)) return normalizePhone(u.email);
+  return null;
+}
+function publicUser(u) {
+  if (!u) return null;
+  const phone = storedPhone(u);
+  return {
+    id: u.id,
+    phone: phone ? formatPhone(phone) : null,
+    identifier: phone ? formatPhone(phone) : (u.email || null),
+    email: u.email || null,
+    plan: u.plan,
+    role: u.role,
+    createdAt: u.createdAt
+  };
+}
 
 const MONTHS_FR = [
   "janvier","février","mars","avril","mai","juin",
@@ -890,9 +927,22 @@ function loadAuthSecret() {
   }
 }
 const AUTH_SECRET = loadAuthSecret();
-const ADMIN_EMAILS = String(process.env.NACI_ADMIN_EMAILS || process.env.NACI_ADMIN_EMAIL || "")
-  .split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
-function roleForEmail(email) { return ADMIN_EMAILS.includes(String(email || "").toLowerCase()) ? "admin" : "user"; }
+const ADMIN_IDENTIFIERS = [
+  process.env.NACI_ADMIN_PHONES,
+  process.env.NACI_ADMIN_PHONE,
+  process.env.NACI_ADMIN_EMAILS,
+  process.env.NACI_ADMIN_EMAIL
+].filter(Boolean).join(",").split(",").map(e => e.trim()).filter(Boolean);
+const ADMIN_PHONE_SET = new Set(ADMIN_IDENTIFIERS.map(v => isValidPhone(v) ? normalizePhone(v) : null).filter(Boolean));
+const ADMIN_EMAIL_SET = new Set(ADMIN_IDENTIFIERS.map(v => v.toLowerCase()).filter(v => v.includes("@")));
+function roleForIdentifier(value) {
+  const raw = String(value || "").trim();
+  if (isValidPhone(raw) && ADMIN_PHONE_SET.has(normalizePhone(raw))) return "admin";
+  if (ADMIN_EMAIL_SET.has(raw.toLowerCase())) return "admin";
+  return "user";
+}
+function roleForPhone(phone) { return roleForIdentifier(phone); }
+function roleForEmail(email) { return roleForIdentifier(email); }
 function hashPw(pw, salt) {
   salt = salt || crypto.randomBytes(16).toString("hex");
   return salt + ":" + crypto.scryptSync(String(pw), salt, 64).toString("hex");
@@ -971,24 +1021,26 @@ app.use((req, res, next) => {
   next();
 });
 app.post("/api/auth/register", (req, res) => {
-  const email = String(req.body?.email || "").trim().toLowerCase();
+  const phone = normalizePhone(req.body?.phone || req.body?.email || "");
   const password = String(req.body?.password || "");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.json({ error: "Email invalide" });
+  if (!isValidPhone(phone)) return res.json({ error: "Numero de telephone invalide (8 a 15 chiffres ; indicatif pays accepte, ex. +225 07 08 12 34 56)" });
   if (password.length < 8) return res.json({ error: "Mot de passe trop court (8 caracteres minimum)" });
   const data = loadUsers();
-  if (data.users.some(u => u.email === email)) return res.json({ error: "Un compte existe deja avec cet email" });
-  const user = { id: "u_" + crypto.randomBytes(8).toString("hex"), email, passwordHash: hashPw(password), plan: "free", role: roleForEmail(email), createdAt: new Date().toISOString() };
+  if (data.users.some(u => storedPhone(u) === phone)) return res.json({ error: "Un compte existe deja avec ce numero de telephone" });
+  const user = { id: "u_" + crypto.randomBytes(8).toString("hex"), phone, passwordHash: hashPw(password), plan: "free", role: roleForPhone(phone), createdAt: new Date().toISOString() };
   data.users.push(user); saveUsers(data);
   setSession(res, user);
   res.json({ success: true, user: publicUser(user) });
 });
 app.post("/api/auth/login", (req, res) => {
-  const email = String(req.body?.email || "").trim().toLowerCase();
+  const rawIdentifier = req.body?.phone || req.body?.email || "";
+  const phone = normalizePhone(rawIdentifier);
+  const email = String(rawIdentifier || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
   const data = loadUsers();
-  const user = data.users.find(u => u.email === email);
-  if (!user || !verifyPw(password, user.passwordHash)) return res.json({ error: "Email ou mot de passe incorrect" });
-  if (roleForEmail(email) === "admin" && user.role !== "admin") { user.role = "admin"; saveUsers(data); }
+  const user = data.users.find(u => storedPhone(u) === phone || u.email === email);
+  if (!user || !verifyPw(password, user.passwordHash)) return res.json({ error: "Numero de telephone ou mot de passe incorrect" });
+  if (roleForIdentifier(rawIdentifier) === "admin" && user.role !== "admin") { user.role = "admin"; saveUsers(data); }
   setSession(res, user);
   res.json({ success: true, user: publicUser(user) });
 });

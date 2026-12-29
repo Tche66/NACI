@@ -3,7 +3,7 @@
 NACI est maintenant une application multi-utilisateurs :
 
 - page publique à `/` ;
-- inscription et connexion à `/login.html` (ou `/login`) ;
+- inscription et connexion par **numéro de téléphone + mot de passe** à `/login.html` (ou `/login`), **sans OTP/SMS** ;
 - application privée à `/app.html` (ou `/app`) ;
 - administration à `/admin.html` (ou `/admin`) ;
 - moteur de prédiction partagé par tous les comptes ;
@@ -20,13 +20,13 @@ Par défaut, le serveur écoute sur le port `3000` (modifiable avec `PORT`).
 
 ## Premier administrateur
 
-Définissez l'e-mail du propriétaire avant son inscription, par exemple :
+Définissez le numéro de téléphone du propriétaire avant son inscription, par exemple :
 
 ```bash
-NACI_ADMIN_EMAILS=proprietaire@exemple.com npm start
+NACI_ADMIN_PHONES=+2250700000000 npm start
 ```
 
-Puis inscrivez-vous avec cet e-mail. Le compte recevra automatiquement le rôle `admin` et aura accès à `/admin.html`.
+Puis inscrivez-vous avec ce numéro. Le compte recevra automatiquement le rôle `admin` et aura accès à `/admin.html`. Les anciennes variables `NACI_ADMIN_EMAILS` restent acceptées pour les comptes historiques créés par e-mail.
 
 ## Variables d'environnement
 
@@ -34,7 +34,7 @@ Puis inscrivez-vous avec cet e-mail. Le compte recevra automatiquement le rôle 
 |---|---|
 | `PORT` | Port HTTP du serveur (défaut : `3000`). |
 | `NACI_AUTH_SECRET` | Secret de signature des sessions. En production, définissez une valeur longue et aléatoire. Sans cette variable, le serveur génère/persiste un secret local dans `.auth_secret`. |
-| `NACI_ADMIN_EMAILS` | Liste d'e-mails séparés par des virgules promus administrateurs à l'inscription/connexion. |
+| `NACI_ADMIN_PHONES` | Liste de numéros de téléphone séparés par des virgules promus administrateurs à l'inscription/connexion. `NACI_ADMIN_EMAILS` est conservé en compatibilité avec les anciens comptes e-mail. |
 | `NACI_ALLOW_DEMO_PREMIUM=true` | Autorise l'activation Premium de démonstration depuis l'application. En développement (`NODE_ENV` différent de `production`), elle est déjà autorisée. Brancher ensuite un vrai prestataire de paiement. |
 | `NODE_ENV=production` | Recommandé en production : active le cookie `Secure`. |
 
@@ -70,7 +70,7 @@ Les routes admin suivantes nécessitent le rôle `admin` :
 
 Les fichiers suivants contiennent des données privées ou des secrets et sont ignorés par Git :
 
-- `users.json` (comptes et hachages de mots de passe scrypt) ;
+- `users.json` (comptes par numéro de téléphone et hachages de mots de passe scrypt) ;
 - `.auth_secret` (secret de session local) ;
 - `data/users/` (paris et budgets par utilisateur) ;
 - `mes_paris.json` (ancien format mono-utilisateur).

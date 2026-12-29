@@ -89,11 +89,11 @@ function planBadge(u) {
 function renderUsers(users) {
   const box = document.getElementById('usersBox');
   if (!users || !users.length) { box.innerHTML = '<div class="empty">Aucun utilisateur pour le moment.</div>'; return; }
-  let h = '<table><thead><tr><th>Email</th><th>Plan</th><th>Rôle</th><th>Inscription</th><th>Actions</th></tr></thead><tbody>';
+  let h = '<table><thead><tr><th>Téléphone</th><th>Plan</th><th>Rôle</th><th>Inscription</th><th>Actions</th></tr></thead><tbody>';
   users.forEach(u => {
     const date = u.createdAt ? new Date(u.createdAt).toLocaleDateString('fr-FR') : '—';
     const isSelf = currentAdmin && u.id === currentAdmin.id;
-    h += '<tr><td>' + esc(u.email) + '</td><td>' + planBadge(u) + '</td><td>' +
+    h += '<tr><td>' + esc(u.phone || u.identifier || u.email || '') + '</td><td>' + planBadge(u) + '</td><td>' +
       (u.role === 'admin' ? '<span class="badge badge-admin">Admin</span>' : '<span class="muted">Utilisateur</span>') +
       '</td><td class="muted">' + esc(date) + '</td><td><div class="actions">' +
       '<button class="btn btn-small" ' + (u.plan === 'premium' || isSelf ? 'disabled style="opacity:.45;cursor:not-allowed"' : '') + ' onclick="setPlan(\'' + esc(u.id) + '\',\'premium\')">Premium</button>' +
@@ -125,7 +125,7 @@ function setPlan(id, plan) {
     body: JSON.stringify({ id, plan })
   }).then(r => r.json()).then(d => {
     if (d.error) { showErr(d.error); return; }
-    showOk('Plan mis à jour pour ' + d.user.email + ' : ' + d.user.plan + '.');
+    showOk('Plan mis à jour pour ' + (d.user.phone || d.user.identifier || d.user.email || '') + ' : ' + d.user.plan + '.');
     loadData();
   }).catch(() => showErr('Erreur réseau lors de la mise à jour du plan.'));
 }
@@ -134,10 +134,10 @@ fetch('/api/auth/me', { credentials:'same-origin' }).then(r => r.json()).then(d 
   if (!currentAdmin) { window.location.href = '/login.html'; return; }
   if (currentAdmin.role !== 'admin') {
     document.getElementById('adminWho').textContent = 'Accès réservé aux administrateurs.';
-    document.getElementById('usersBox').innerHTML = '<div class="empty">Votre compte (' + esc(currentAdmin.email) + ') n\'a pas le rôle administrateur.</div>';
+    document.getElementById('usersBox').innerHTML = '<div class="empty">Votre compte (' + esc(currentAdmin.phone || currentAdmin.identifier || currentAdmin.email || '') + ') n\'a pas le rôle administrateur.</div>';
     return;
   }
-  document.getElementById('adminWho').textContent = 'Connecté en tant que ' + currentAdmin.email;
+  document.getElementById('adminWho').textContent = 'Connecté en tant que ' + (currentAdmin.phone || currentAdmin.identifier || currentAdmin.email || '');
   loadData();
 }).catch(() => { window.location.href = '/login.html'; });
 </script>

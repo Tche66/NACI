@@ -352,3 +352,20 @@ Les fichiers/dossiers de test (`users.json`, `.auth_secret`, `data/users/...`) e
 ### 17.5 Limites assumées avant lancement commercial
 
 Le stockage reste en JSON local, adapté à un MVP mono-instance. Avant une ouverture publique payante, il faudra migrer comptes/paris vers une base transactionnelle, ajouter un prestataire de paiement réel, des sauvegardes, une journalisation et une politique de déploiement multi-instances. Le moteur et ses mesures walk-forward (§11–§16) ne sont pas modifiés par la couche SaaS.
+
+---
+
+## 18. Compte par numéro de téléphone, sans OTP
+
+Correction demandée après la première version SaaS : l'identifiant de compte n'est plus l'e-mail mais le **numéro de téléphone**, avec **aucune validation OTP/SMS**.
+
+- L'inscription et la connexion utilisent désormais `phone` + mot de passe ; le formulaire affiche un champ `tel` (« Numéro de téléphone ») et envoie `{ phone, password }`.
+- Le numéro est normalisé avant stockage et comparaison : espaces/ponctuation retirés, `00` converti en `+`, numéro ivoirien national à 10 chiffres (`07…`) converti en format international (`+22507…`). Le même numéro saisi en format national ou international correspond donc au même compte, et un doublon est refusé quel que soit le format.
+- Validation souple : 8 à 15 chiffres, indicatif pays accepté (ex. `+225 07 08 12 34 56`). Aucun SMS, aucun code OTP, aucun prestataire de vérification n'est impliqué.
+- Les nouveaux utilisateurs sont stockés avec un champ `phone` (plus d'`email` forcé). Par compatibilité, un ancien compte historique créé avec un e-mail reste reconnu par l'identifiant historique côté serveur, mais l'interface publique n'affiche plus que le téléphone.
+- Le bootstrap administrateur se fait maintenant avec `NACI_ADMIN_PHONES` (les anciennes variables `NACI_ADMIN_EMAILS` restent acceptées pour les comptes historiques).
+- L'application et `/admin.html` affichent le numéro formaté (ex. `+225 07 08 09 01 02`) au lieu d'un e-mail.
+
+Vérifications sur serveur de test local : inscription admin en format national → rôle `admin` via `NACI_ADMIN_PHONES` ; réinscription du même numéro en format international → refus de doublon ; connexion avec l'autre format → succès ; adresse e-mail à l'inscription → erreur « numéro invalide » ; mauvais mot de passe → refus générique ; `/api/admin/users` renvoie les numéros ; prédictions après connexion par téléphone → `200`. Données de test nettoyées après essai.
+
+Limite assumée du « sans OTP » : la possession du numéro n'est pas prouvée cryptographiquement — n'importe qui peut créer un compte avec un numéro qui n'est pas le sien, et un numéro oublié ne peut pas être récupéré par SMS. C'est le choix explicite demandé pour garder l'inscription immédiate ; un OTP pourra être ajouté plus tard sans changer le modèle de données (le champ `phone` normalisé est déjà la clé de compte).

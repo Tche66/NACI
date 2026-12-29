@@ -38,13 +38,13 @@
   <div class="err" id="errBox"></div>
   <div class="ok" id="okBox"></div>
   <form id="authForm" onsubmit="return submitAuth(event)">
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="email" required placeholder="vous@exemple.com">
+    <label for="phone">Numéro de téléphone</label>
+    <input id="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+225 07 08 12 34 56">
     <label for="password">Mot de passe</label>
     <input id="password" type="password" autocomplete="current-password" required placeholder="8 caractères minimum">
     <button class="btn" id="submitBtn" type="submit">Se connecter</button>
   </form>
-  <div class="hint" id="hintTxt">Pas encore de compte ? Cliquez sur « Inscription ».<br>Le plan gratuit est immédiat, sans carte bancaire.</div>
+  <div class="hint" id="hintTxt">Pas encore de compte ? Cliquez sur « Inscription ».<br>Compte par numéro de téléphone, sans OTP. Le plan gratuit est immédiat, sans carte bancaire.</div>
 </div>
 <a class="back" href="/">← Retour à la présentation</a>
 <script>
@@ -58,13 +58,13 @@ function mode(m) {
   document.getElementById('errBox').style.display = 'none';
   document.getElementById('okBox').style.display = 'none';
   document.getElementById('hintTxt').innerHTML = m === 'login'
-    ? 'Pas encore de compte ? Cliquez sur « Inscription ».<br>Le plan gratuit est immédiat, sans carte bancaire.'
-    : 'Votre compte gratuit donne accès aux prédictions, aux heures ★ et à Mon Jeu.<br>Le Premium débloque les paires fortes et les analyses avancées.';
+    ? 'Pas encore de compte ? Cliquez sur « Inscription ».<br>Compte par numéro de téléphone, sans OTP. Le plan gratuit est immédiat, sans carte bancaire.'
+    : 'Votre compte gratuit donne accès aux prédictions, aux heures ★ et à Mon Jeu.<br>Aucun code SMS/OTP n’est demandé : numéro de téléphone + mot de passe. Le Premium débloque les paires fortes et les analyses avancées.';
 }
 function showErr(t) { const b = document.getElementById('errBox'); b.textContent = t; b.style.display = 'block'; document.getElementById('okBox').style.display = 'none'; }
 function submitAuth(e) {
   e.preventDefault();
-  const email = document.getElementById('email').value.trim();
+  const phone = document.getElementById('phone').value.trim();
   const password = document.getElementById('password').value;
   const btn = document.getElementById('submitBtn');
   btn.disabled = true;
@@ -72,7 +72,7 @@ function submitAuth(e) {
   fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ phone, password }),
     credentials: 'same-origin'
   }).then(r => r.json()).then(d => {
     btn.disabled = false;
