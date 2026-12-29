@@ -262,3 +262,14 @@ Les gagnants sont stockés dans l'ordre de tirage — PN (premier numéro, cote 
 ### 12.3 Verdict ROI
 
 Avec les cotes officielles, **tous les types de paris ont une espérance négative** sur les données mesurées : il faudrait une précision ×1,6–1,8 selon le type (ex. 9,09 % sur 1N, 1,82 % sur PN) alors que le maximum validé est ×1,25. Le moins mauvais reste le ticket unique Chance 5+ sur heures ★ récentes (−9,3 %). Un ROI positif durable exigerait un biais environ deux fois plus fort que celui présent dans les 16 201 tirages — mathématiquement hors de portée de tout programme sur cette base, le nôtre inclus. Ce que le programme garantit désormais : des gains calculés aux **vraies cotes**, la sélection des heures qui divise la perte par ~4, et aucun chiffre inventé.
+
+---
+
+## 13. Classement des formules par ROI réel (expérience 25)
+
+Scan des 17 types de paris aux cotes officielles (+ PERM 2N/3N sur 10 numéros), ticket = top-pick du Bot v7, segments Digital récent (fold C, n=2 639) et heures ★ Digital causales du fold C (n=1 565). Classement par ROI :
+
+- **Digital récent** : ch4 −9,1 % > ch5 −25,7 % > ch4dc −26,3 % > 1n −28,3 % > PERM2N/10 −32,3 % > 1ndc −36,0 % > ch3 −38,6 % > ch3dc/ch5dc −42,3 % > 2n −45,4 % > 2ndc −53,0 % > PERM3N/10 −87,4 % > types exacts 3N/4N/5N −100 % (aucun coup sur le segment).
+- **Heures ★ Digital récentes** : ch4 +28,4 % et ch4dc +1,6 % sortent positifs, mais ces cellules reposent sur ~6 événements à 30 000 FCFA (écart-type du ROI ≈ ±47 %) : **bruit d'échantillonnage, pas un avantage** — l'espérance théorique de ch4 aux probabilités mesurées reste ≈ −10 à −15 %. ch5 : −6,7 % sur ce segment.
+
+Réponse à « quelle formule utiliser pour être positif » : aucune formule n'a une espérance positive aux cotes officielles (le seuil de rentabilité exige ×1,6–1,8 de précision, le maximum mesuré est ×1,25). La formule la moins mauvaise — celle à utiliser si l'on joue — est le **ticket unique Chance 4+ ou 5+ (sans DC), 100 FCFA, uniquement sur les heures ★ Digital** : espérance ≈ −10 %, contre −40 à −55 % en jouant tout. Pour des gains fréquents (pas positifs en espérance) : PERM 2N sur les 10 numéros paie dans 11 % des tirages pour −32 % d'espérance. Mise plate uniquement : toute martingale dégrade l'espérance par franc et augmente la ruine ; le critère de Kelly étant négatif, la seule « formule » d'espérance positive reste de ne pas jouer les heures non-★.
