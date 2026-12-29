@@ -95,6 +95,22 @@ const STATISTICAL_MODEL = {
 function isDigitalType(typeName) {
   return typeof typeName === "string" && typeName.startsWith(STATISTICAL_MODEL.digitalPrefix);
 }
+// Special Weekend alimente le pool Digital (donnees supplementaires du meme
+// regime) mais reste predit par la frequence globale: valide en walk-forward
+// (amelioration18, variante "upd"): precision@5 Digital fold B 6,83% vs 6,64%,
+// fold C 6,96% vs 6,90%, sans degradation pour Special Weekend lui-meme.
+function feedsDigitalPool(typeName) {
+  return isDigitalType(typeName) || (typeof typeName === "string" && typeName.startsWith("Special Weekend"));
+}
+// Double Chance: deux chances separees (gagnants / machine), on paie le
+// MEILLEUR des deux matchs — jamais leur somme (1 gagnant + 1 machine = 1).
+function ticketMatchCount(ticket, draw, isDC) {
+  const g = new Set((draw && draw.gagnants) || []);
+  const m = new Set((draw && draw.machine) || []);
+  let hg = 0, hm = 0;
+  for (const n of ticket) { if (g.has(n)) hg++; else if (m.has(n)) hm++; }
+  return isDC ? Math.max(hg, hm) : hg;
+}
 function drawYear(d) {
   const p = (d.date || "").match(/(\d{4})/);
   return p ? parseInt(p[1], 10) : 0;
@@ -112,7 +128,7 @@ function updateStatisticalState(st, d) {
   if (!d || !Array.isArray(d.gagnants)) return;
   for (const n of d.gagnants) st.gC[n]++;
   st.gD++;
-  if (!isDigitalType(d.type)) return;
+  if (!feedsDigitalPool(d.type)) return;
   for (let n = 1; n <= NUM_RANGE; n++) st.decW[n] *= st.decF;
   st.decSum *= st.decF;
   const inPool24 = drawYear(d) >= STATISTICAL_MODEL.poolStartYear;
@@ -470,6 +486,60 @@ function walkForwardTop5(draws) {
   return out;
 }
 
+// ═══ PROFILS PAR TYPE (avantage mesure, selection des heures a jouer) ═══
+// Rejeu walk-forward stricte (predire avant mise a jour, 500 tirages de chauffe)
+// accumulant precision@5/@10 par type de tirage. L'estimation "est" retrecit
+// chaque type vers la precision globale (m=2000 slots) pour ne pas sur-jouer
+// les petits effectifs. Seuils: FORT si est >= 6,11% (chance 5,56% x1,10,
+// l'objectif historique), MODERE si >= 5,80%, sinon FAIBLE.
+// Valide (amelioration17/18): jouer seulement les heures FORTES monte la
+// precision@10 jouee a ~6,5-6,6% (x1,18) contre x1,05 en jouant partout.
+const PROFIL_SEUIL_FORT = 0.0611, PROFIL_SEUIL_MODERE = 0.058, PROFIL_SHRINK_M = 2000;
+let _profilesCache = null;
+function computeTypeProfiles(draws) {
+  if (!draws || draws.length === 0) return { global: { n: 0, prec5: 0, prec10: 0 }, types: {} };
+  const key = draws.length + "|" + (draws[0].date || "") + "|" + (draws[0].type || "");
+  if (_profilesCache && _profilesCache.key === key) return _profilesCache.value;
+  const st = newStatisticalState();
+  const types = {};
+  let gN = 0, gH5 = 0, gH10 = 0, processed = 0;
+  for (let i = draws.length - 1; i >= 0; i--) {
+    const d = draws[i];
+    if (processed >= 500 && d && Array.isArray(d.gagnants)) {
+      const scores = statisticalScoresFromState(st, d.type);
+      const order = [...Array(NUM_RANGE)].map((_, k) => k + 1).sort((a, b) => (scores[b] - scores[a]) || (a - b));
+      const s5 = new Set(order.slice(0, 5)), s10 = new Set(order.slice(0, 10));
+      let h5 = 0, h10 = 0;
+      for (const n of d.gagnants) { if (s5.has(n)) h5++; if (s10.has(n)) h10++; }
+      const pt = types[d.type] = types[d.type] || { n: 0, h5: 0, h10: 0 };
+      pt.n++; pt.h5 += h5; pt.h10 += h10;
+      gN++; gH5 += h5; gH10 += h10;
+    }
+    updateStatisticalState(st, d);
+    processed++;
+  }
+  const globalPrec10 = gN ? gH10 / (10 * gN) : 5 / NUM_RANGE;
+  const out = {
+    global: { n: gN, prec5: +(gN ? gH5 / (5 * gN) : 0).toFixed(4), prec10: +globalPrec10.toFixed(4) },
+    seuils: { fort: PROFIL_SEUIL_FORT, modere: PROFIL_SEUIL_MODERE },
+    types: {},
+  };
+  for (const t in types) {
+    const pt = types[t];
+    const prec10 = pt.h10 / (10 * pt.n);
+    const est = (pt.h10 + PROFIL_SHRINK_M * globalPrec10) / (10 * pt.n + PROFIL_SHRINK_M);
+    out.types[t] = {
+      n: pt.n,
+      prec5: +(pt.h5 / (5 * pt.n)).toFixed(4),
+      prec10: +prec10.toFixed(4),
+      est: +est.toFixed(4),
+      niveau: est >= PROFIL_SEUIL_FORT ? "fort" : est >= PROFIL_SEUIL_MODERE ? "modere" : "faible",
+    };
+  }
+  _profilesCache = { key, value: out };
+  return out;
+}
+
 // ═══ FUSION 10 NUMEROS (Bot + NN + LSTM) ═══
 // Une seule liste de 10 numeros par tirage/heure, sources confondues.
 // Fusion par PROBABILITES normalisees: chaque source est convertie en parts
@@ -679,6 +749,7 @@ module.exports = {
   computeCriteriaTops, convergenceScore, backtestScore,
   walkForwardLearn, predictConvergence, learnAndAdapt,
   statisticalRanked, walkForwardTop5, predictFusion10, fusionRanking10, buildTicketWheels, FUSION10_WEIGHTS,
+  computeTypeProfiles, ticketMatchCount, feedsDigitalPool,
   isDigitalType, STATISTICAL_MODEL,
   newStatisticalState, updateStatisticalState, statisticalScoresFromState,
   DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType,

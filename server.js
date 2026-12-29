@@ -5,7 +5,7 @@ const https = require("https");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
-const { learnAndAdapt, loadLearnState, predictConvergence, predictFusion10, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore } = require("./apprentissage");
+const { learnAndAdapt, loadLearnState, predictConvergence, predictFusion10, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore, computeTypeProfiles } = require("./apprentissage");
 const { NeuralNet, trainNeural, predictNeural, MODEL_PATH } = require("./neural");
 const { LSTMNet, trainLSTM, predictLSTM, LSTM_MODEL_PATH } = require("./lstm");
 
@@ -911,6 +911,7 @@ app.get("/api/predictions/:jour", (req, res) => {
     jour, jourNom: JOURS_NOMS[jour],
     global: globalConv || scoring5(db.draws, null, weights, jour),
     parTirage, nbTirages: db.draws.length,
+    profils: computeTypeProfiles(db.draws),
     weights: learnResult,
     learnState: { criteriaWeights: learnState.criteriaWeights, lastBacktest: learnState.lastBacktest },
   });
@@ -1516,8 +1517,8 @@ app.get("/api/mes-paris", (req, res) => {
     const gagnants = realDraw.gagnants || [];
     const machine = realDraw.machine || [];
     const hitsG = nums.filter(n => gagnants.includes(n)).length;
-    const hitsM = isDC ? nums.filter(n => !gagnants.includes(n) && machine.includes(n)).length : 0;
-    const totalHits = hitsG + hitsM;
+    const hitsM = isDC ? nums.filter(n => machine.includes(n)).length : 0;
+    const totalHits = isDC ? Math.max(hitsG, hitsM) : hitsG; // DC: meilleur des deux matchs, jamais la somme
     const gain = (pari.gains[totalHits] || 0) * (bet.mise / 100);
     bet.resolved = true;
     bet.resultat = gagnants;
@@ -1620,8 +1621,8 @@ app.post("/api/placer-pari", (req, res) => {
     const machine = realDraw.machine || [];
     const pickNums = nums.slice(0, pari.pick);
     const hitsG = pickNums.filter(n => gagnants.includes(n)).length;
-    const hitsM = isDC ? pickNums.filter(n => !gagnants.includes(n) && machine.includes(n)).length : 0;
-    const totalHits = hitsG + hitsM;
+    const hitsM = isDC ? pickNums.filter(n => machine.includes(n)).length : 0;
+    const totalHits = isDC ? Math.max(hitsG, hitsM) : hitsG; // DC: meilleur des deux matchs, jamais la somme
     const gain = (pari.gains[totalHits] || 0) * (mise / 100);
     bet.resolved = true;
     bet.resultat = gagnants;
@@ -1700,7 +1701,7 @@ app.get("/api/tirages-du-jour", (req, res) => {
     }
     parHeureIdx[r.heure].tirages.push(r.nom);
   }
-  res.json({ jour, tirages: result, parHeure });
+  res.json({ jour, tirages: result, parHeure, profils: computeTypeProfiles(db.draws) });
 });
 
 if (IS_VERCEL) {

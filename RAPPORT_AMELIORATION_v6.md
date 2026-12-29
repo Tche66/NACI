@@ -126,3 +126,43 @@ La roue core-3 multiplie donc la probabilité d'avoir au moins un ticket à 3 bo
 **Intégration** : `predictFusion10()` renvoie désormais `tickets2`, `tickets3` (roue core-3 recommandée) et `tickets6` (roue core-4), construits par `buildTicketWheels()`. La page Jouer affiche les 3 tickets sous chaque liste de 10 ; la page Mon Jeu (source Fusion 10) affiche la roue dans l'aperçu du pari ; la sauvegarde automatique stocke `fusion10Tickets`. La liste de 10 elle-même est inchangée (rendement de la section 6 préservé).
 
 **Attente honnête** : avec 5 gagnants sur 90, aucun système ne peut faire fréquemment « 3 bons » sur un ticket de 5 — la roue porte la probabilité par heure jouée de ~0,1 % à ~0,3 % en gagnants purs (~1 heure sur 370), et de ~0,8 % à ~2,1 % en comptage Double Chance gagnants∪machine (~1 heure sur 48). C'est le maximum que la structure mathématique autorise avec un biais de l'ordre de ×1,1–×1,25.
+
+---
+
+## 8. Version 7 — sélection des heures, pool élargi, comptage DC corrigé (expériences 17–18)
+
+Objectif : « améliorer le tout pour un résultat puissant ». Règle appliquée : **rien n'est intégré sans gain mesuré en walk-forward strict** (prédire avant mise à jour, folds A/B/C). Trois expériences (`amelioration17_ultime.js`, `amelioration18_sw_profile.js`) ont été testées ; voici ce qui a été retenu — et rejeté.
+
+### 8.1 Rejeté : experts adaptatifs (mixture-of-experts Hedge)
+
+Sept experts probabilistes par groupe (Digital / non-Digital) pondérés en ligne par Hedge sur le log-score des gagnants, contre l'ensemble fixe v6 et un mélange uniforme. Résultat : les poids restent quasi uniformes (0,14 partout en fin de parcours), la log-vraisemblance est identique au v6 fixe (−4,4986 fold C dans les trois cas) et la précision ne bouge pas (Digital fold C : 6,90 % fixe vs 7,00 % uniforme — dans le bruit). Les experts sont trop corrélés pour que la pondération adaptative apporte quoi que ce soit. **Non intégré.**
+
+### 8.2 Adopté : Special Weekend alimente le pool Digital (asymétrique)
+
+Les tirages « Special Weekend » entrent dans le pool Digital (gagnants + machine) pour l'entraînement, mais restent prédits par la fréquence globale. En walk-forward : précision@5 Digital fold B **6,83 % vs 6,64 %**, fold C **6,96 % vs 6,90 %** ; Special Weekend inchangé (prédit par le global) ; précision@5 globale 6,04 % (v6 : 5,99 %). Prédire Special Weekend *par* le pool, en revanche, dégrade SW lui-même (6,11 % → 5,56 %) : rejeté. **Intégré** (`feedsDigitalPool()` dans `updateStatisticalState`, utilisé par toutes les voies d'apprentissage).
+
+### 8.3 Adopté : profils mesurés par type + badges « heures à jouer »
+
+La plus grosse marge restante n'est pas dans le choix des numéros mais dans **le choix des heures** : l'avantage n'existe pas partout. `computeTypeProfiles()` rejoue le walk-forward complet et accumule, par type de tirage, la précision@5/@10 réelle des prédictions passées ; l'estimation est rétractée vers la précision globale (shrinkage m = 2 000 slots) pour ne pas sur-jouer les petits effectifs. Niveaux : **★ FORT** si estimation ≥ 6,11 % (chance 5,56 % × 1,10 — l'objectif historique), **● MODÉRÉ** si ≥ 5,80 %, **○ FAIBLE** sinon. Validé (expérience 17B) : jouer seulement les heures à avantage mesuré monte la précision@10 des heures jouées de 5,83 % (×1,05) à ~6,5–6,6 % (**×1,18**). L'API (`/api/predictions/:jour`, `/api/tirages-du-jour`) expose `profils` ; la page Jouer affiche le badge sur chaque ligne et les encadrés « à cibler / à éviter » sont désormais calculés depuis ces mesures (les anciennes listes codées en dur et leurs ROI fictifs ont été remplacés).
+
+Heures ★ au 29/12/2026 : **Digital Reveil 8h** (estimée 6,65 %, mesurée 6,96 %), **Digital 21h** (6,29 %), **Digital 23h** (6,28 %), **Digital 22h** (6,24 %), **Wari** (6,16 %, petit effectif — à confirmer). À l'inverse, les types non-Digital tournent autour de 5,3–5,9 % : avantage non mesuré, à éviter.
+
+### 8.4 Corrigé : le comptage Double Chance (bug de production)
+
+La Double Chance paie le **meilleur** des deux matchs (gagnants OU machine, jamais leur somme : 1 gagnant + 1 machine = 1 coup). Or le règlement des paris (`/api/mes-paris`, création de pari) **additionnait** les deux — ce qui gonflait les gains affichés et a produit, dans l'expérience 17C, un ROI « union » de +170 % sur Digital : un artefact, rétracté ici. Correction : `totalHits = max(hitsGagnants, hitsMachine)` aux deux endroits, plus un helper unique `ticketMatchCount()` dans le moteur. (Le backtest intégré utilisait déjà la règle du max.)
+
+### 8.5 Le ROI réel — et la « mise optimale »
+
+Avec la règle DC correcte, l'espérance mesurée (fold C, Digital) est négative partout : ticket unique Chance 5 ≈ **−28,8 %**, Chance 5 DC ≈ **−31,8 %**, roue 3 tickets ≈ **−35 à −38 %**. C'est structurel : la table des gains restitue ~55 % des mises au hasard ; un avantage de précision ×1,2 ne suffit pas à la rendre positive. Le critère de Kelly le dit sans détour : avec une espérance négative, la mise optimale est **zéro**. La stratégie rationnelle que le programme affiche donc est : jouer **peu** (heures ★ uniquement), **1 ticket** si l'objectif est de limiter la perte attendue, **roue 3 tickets** si l'objectif est de maximiser la probabilité d'au moins 3 bons (×2,5, section 7) en acceptant le coût ×3. Aucun système — y compris celui-ci — ne peut transformer une espérance de −30 % en gain ; ce que la version 7 maximise, c'est l'avantage mesuré par heure jouée et la probabilité de toucher, avec des chiffres vérifiables plutôt que des ROI inventés.
+
+### 8.6 Bilan v7
+
+| Mesure (walk-forward) | v6 | v7 |
+|---|---|---|
+| Précision@5 globale | 5,99 % (×1,079) | **6,04 % (×1,088)** |
+| Précision@10 globale | 5,82 % (×1,048) | **5,85 % (×1,053)** |
+| Précision@10 des heures jouées (sélection ★) | — | **~6,5 % (×1,18)** |
+| Digital fold C précision@5 | 6,90 % (×1,241) | **6,96 % (×1,252)** |
+| Comptage DC | somme (faux) | **max (règle réelle)** |
+
+Le « hors norme » honnête de cette version : le meilleur avantage par numéro jamais mesuré sur cette base (×1,25 sur Digital récent, ×1,18 sur les heures sélectionnées avec 10 numéros), un moteur qui sait dire quelles heures ne pas jouer, et des gains de paris enfin calculés avec la vraie règle du jeu.

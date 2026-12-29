@@ -309,6 +309,8 @@ function loadJouer(jour){
     var jq=jourQuality[jour]||{lbl:'',col:'var(--text2)',icon:''};
     var tops=topTirages[jour]||[];
     var eviter=eviterTirages[jour]||[];
+    // Ciblage mesure (profils walk-forward par type) — remplace les listes codées en dur
+    if(data.profils&&data.profils.types){tops=[];eviter=[];for(var ptn in data.profils.types){var pv=data.profils.types[ptn];if(pv.n>=100){if(pv.niveau==='fort')tops.push(ptn);else if(pv.niveau==='faible')eviter.push(ptn);}}}
 
     h+='<div class="card" style="border-color:'+jq.col+';background:linear-gradient(135deg,rgba(0,0,0,0),rgba(0,0,0,.2))">';
     h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
@@ -317,10 +319,10 @@ function loadJouer(jour){
     h+='<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px">';
     // Pari recommande
     h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px;flex:1;min-width:140px">';
-    h+='<div style="color:var(--cyan);font-weight:700;font-size:10px;margin-bottom:3px">PARI RECOMMANDE</div>';
-    h+='<div style="color:var(--text);font-weight:600">Chance 4+ DC — LSTM + consensus</div>';
-    h+='<div style="color:var(--text2);font-size:9px">4 nums LSTM, jouer seulement si consensus (UP ou DOWN)</div>';
-    h+='<div style="color:var(--yellow);font-size:9px;margin-top:2px">ROI +332% sur 6 mois de backtest</div>';
+    h+='<div style="color:var(--cyan);font-weight:700;font-size:10px;margin-bottom:3px">HEURES A JOUER (&#9733;)</div>';
+    h+='<div style="color:var(--text);font-weight:600">Digital uniquement — avantage mesuré &times;1,21</div>';
+    h+='<div style="color:var(--text2);font-size:9px">Précision par numéro (fold récent): 6,72% pour 10 numéros proposés, contre 5,56% au hasard</div>';
+    h+='<div style="color:var(--yellow);font-size:9px;margin-top:2px">Espérance réelle (DC = max des 2 chances): ch5dc &asymp; &minus;32% — aucun pari n&#146;est positif, on joue moins mais mieux</div>';
     h+='</div>';
     // Tirages a cibler
     if(tops.length>0){
@@ -339,9 +341,9 @@ function loadJouer(jour){
     h+='</div>';
     // Mini-guide mises
     h+='<div style="margin-top:8px;padding:8px 12px;background:rgba(68,138,255,.06);border:1px solid rgba(68,138,255,.15);border-radius:6px;font-size:10px;color:var(--text2)">';
-    h+='<b style="color:var(--blue)">Strategie :</b> Joue les <b style="color:var(--orange)">4 premiers LSTM</b> en <b>Chance 4+ DC</b> (100F). ';
-    h+='Joue <b>seulement</b> les tirages ou il y a un <b style="color:var(--cyan)">vote</b> (numero en commun entre 2+ sources). ';
-    h+='Si aucun vote = <b style="color:var(--red)">skip ce tirage</b>.';
+    h+='<b style="color:var(--blue)">Strategie :</b> joue seulement les heures <b style="color:var(--green)">&#9733; A JOUER</b> (avantage mesuré précision@10 &ge; 6,11%, soit chance &times;1,10). ';
+    h+='Pour viser 3 bons numéros : la <b style="color:var(--cyan)">roue 3 tickets</b> sous chaque liste (probabilité &times;2,5, mise &times;3). ';
+    h+='Heures <b style="color:var(--text2)">&#9675; FAIBLE</b> = skip.';
     h+='</div>';
     h+='</div>';
 
@@ -455,7 +457,8 @@ function loadJouer(jour){
         if(t.prediction.combos[j].isNeural||t.prediction.combos[j].confiance==='IA'){nnC=t.prediction.combos[j]}
         if(t.prediction.combos[j].isLSTM||t.prediction.combos[j].confiance==='LSTM'){lstmC=t.prediction.combos[j]}
       }
-      var remark=tirageRemarks[t.tirage]||'';
+      var profRow=(data.profils&&data.profils.types)?data.profils.types[t.tirage]:null;
+      var remark=profRow?(profRow.niveau==='fort'?'&#9733; AVANTAGE MESURE — precision@10 '+(profRow.prec10*100).toFixed(2)+'% (x'+(profRow.prec10/0.05555).toFixed(2)+' vs hasard)':profRow.niveau==='faible'?'&#9675; AVANTAGE NON MESURE — precision@10 '+(profRow.prec10*100).toFixed(2)+'% (x'+(profRow.prec10/0.05555).toFixed(2)+'), a eviter':''):(tirageRemarks[t.tirage]||'');
       var isTop=tops.indexOf(t.tirage)>=0;
       var isEviter=eviter.indexOf(t.tirage)>=0;
       var borderCol=isEviter?'var(--red)':isTop?'var(--green)':'var(--border)';
@@ -484,6 +487,7 @@ function loadJouer(jour){
       h+='<div class="trow" style="border:none;padding:2px 0">';
       h+='<span class="trow-time">'+t.heure+'</span>';
       h+='<span class="trow-name"'+(isTop?' style="color:var(--green)"':'')+(isEviter?' style="color:var(--red)"':'')+'>'+t.tirage+'</span>';
+      if(profRow){var pbc=profRow.niveau==='fort'?'var(--green)':profRow.niveau==='modere'?'var(--orange)':'var(--text2)';var plbl=profRow.niveau==='fort'?'&#9733; A JOUER':profRow.niveau==='modere'?'&#9679; MODERE':'&#9675; FAIBLE';h+='<span title="Precision@10 mesuree en walk-forward: '+(profRow.prec10*100).toFixed(2)+'% sur '+profRow.n+' tirages — estimee '+(profRow.est*100).toFixed(2)+'%" style="font-size:8px;font-weight:700;color:'+pbc+';border:1px solid '+pbc+';border-radius:3px;padding:1px 4px">'+plbl+' '+(profRow.est*100).toFixed(1)+'%</span>';}
       h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
       if(showFusion10){
         for(var k=0;k<fusion10.nums.length;k++){
@@ -631,6 +635,8 @@ function loadMonJeu(){
       var sel=monJeuState.selectedTirage===t.nom;
       h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSelectTirage(\''+t.nom+'\',\''+t.heure+'\')" style="font-size:10px;padding:5px 8px">';
       h+='<span style="color:var(--cyan)">'+t.heure+'</span> '+t.nom;
+      var mjP=(tirData.profils&&tirData.profils.types)?tirData.profils.types[t.nom]:null;
+      if(mjP&&mjP.niveau==='fort') h+=' <span style="color:var(--green);font-weight:700" title="Avantage mesure: precision@10 '+(mjP.prec10*100).toFixed(2)+'% (estimee '+(mjP.est*100).toFixed(2)+'%)">&#9733;</span>';
       h+='</button>';
     }
     h+='</div></div>';
@@ -850,7 +856,7 @@ function mjUpdatePreview(tirData){
 
     // Roue vise-3-bons depuis les 10 fusionnes (3 tickets de 5)
     if(src==='fusion10'&&t.fusion10&&t.fusion10.tickets3){
-      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">&#9733; <b style="color:var(--cyan)">Viser 3 bons</b> — joue ces 3 tickets (les 3 premiers numeros sont communs):</div>';
+      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">&#9733; <b style="color:var(--cyan)">Viser 3 bons</b> — joue ces 3 tickets (les 3 premiers numeros sont communs). Esperance mesuree (Digital, DC = max des 2 chances) : 1 ticket Chance 5 DC &asymp; &minus;32%, roue &asymp; &minus;35% — la roue multiplie la chance de 3 bons par 2,5 mais coute 3 fois la mise.</div>';
       for(var tk2=0;tk2<t.fusion10.tickets3.length;tk2++){
         h+='<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px"><span style="font-size:10px;font-weight:700;color:var(--cyan)">T'+(tk2+1)+'</span><div class="nums" style="gap:3px;justify-content:flex-start">';
         for(var tn2=0;tn2<t.fusion10.tickets3[tk2].length;tn2++) h+=Ns(t.fusion10.tickets3[tk2][tn2],'n-blu ns');
