@@ -277,6 +277,16 @@ function actualiser(){
 }
 
 // ═══ PAGE: JOUER ═══
+function toggleStarOnly(btn){
+  var on=btn.getAttribute('data-on')==='1';
+  btn.setAttribute('data-on',on?'0':'1');
+  btn.classList.toggle('active',!on);
+  var rows=document.querySelectorAll('.jouer-row');
+  for(var i=0;i<rows.length;i++){
+    rows[i].style.display=(!on&&rows[i].getAttribute('data-niveau')!=='fort')?'none':'';
+  }
+}
+
 function loadJouer(jour){
   currentJour=jour;
   buildJourSelect(jour,loadJouer);
@@ -448,6 +458,7 @@ function loadJouer(jour){
     // TIRAGES DU JOUR
     h+='<div class="card"><div class="card-title">Tirages du '+JOURS[jour]+'</div>';
     h+='<div class="card-sub">10 numeros par heure, Bot + IA + LSTM confondus &nbsp; <span style="color:var(--green)">&#9679;</span> Bot &nbsp; <span style="color:var(--purple)">&#9679;</span> IA &nbsp; <span style="color:var(--orange)">&#9679;</span> LSTM &nbsp; <span style="color:var(--cyan)">&#9679;</span> present dans 2+ sources</div>';
+    h+='<div style="margin-bottom:6px"><button class="jbtn" id="starOnlyBtn" data-on="0" onclick="toggleStarOnly(this)">&#9733; Heures a jouer seulement</button></div>';
     for(var i=0;i<data.parTirage.length;i++){
       var t=data.parTirage[i];
       if(!t.prediction)continue;
@@ -482,7 +493,7 @@ function loadJouer(jour){
       if(showFusion10){totalVotes=0;for(var fk=0;fk<fusion10.ranked.length;fk++){if(fusion10.ranked[fk].sources&&fusion10.ranked[fk].sources.length>=2)totalVotes++}hasConsensus=totalVotes>0;}
       var consensusCol=hasConsensus?'var(--cyan)':isEviter?'var(--red)':'var(--border)';
       if(hasConsensus&&!isEviter) borderCol='var(--cyan)';
-      h+='<div style="padding:8px 0;border-bottom:1px solid var(--border);border-left:3px solid '+borderCol+';padding-left:8px;margin-bottom:2px;border-radius:2px">';
+      h+='<div class="jouer-row" data-niveau="'+(profRow?profRow.niveau:'')+'" style="padding:8px 0;border-bottom:1px solid var(--border);border-left:3px solid '+borderCol+';padding-left:8px;margin-bottom:2px;border-radius:2px">';
       // Ligne Bot — vote si present dans 2+ sources
       h+='<div class="trow" style="border:none;padding:2px 0">';
       h+='<span class="trow-time">'+t.heure+'</span>';
@@ -593,7 +604,7 @@ function savePredictions(jour){
 }
 
 // ═══ PAGE: MON JEU ═══
-var monJeuState={selectedTirage:null,selectedSource:'fusion10',selectedMode:'ch5',mise:100};
+var monJeuState={selectedTirage:null,selectedSource:'fusion10',selectedMode:'ch4',mise:100};
 
 function loadMonJeu(){
   var el=document.getElementById('monjeuContent');
