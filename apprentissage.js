@@ -1,7 +1,11 @@
 // ═══════════════════════════════════════════════════════════
-//  MOTEUR D'APPRENTISSAGE v4 — WALK-FORWARD + CONDITIONNEL
-//  Poids issus du backtest 12 mois (3575 tirages)
-//  Integre: convergence, proba conditionnelle, walk-forward
+//  MOTEUR STATISTIQUE v6 — POOL DIGITAL + FREQUENCE GLOBALE
+//  Valide en walk-forward strict sans fuite (amelioration13.js):
+//   - tirages Digital: frequences poolées gagnants+machine (biais partage),
+    //     ensemble tout-historique / depuis-2024 / decay HL=1000 tirages Digital
+//   - autres tirages: frequence globale tous tirages
+//  Les anciens criteres (computeCriteriaTops/convergenceScore) restent exportes
+//  pour les endpoints d'analyse, mais ne pilotent plus la prediction principale.
 // ═══════════════════════════════════════════════════════════
 
 const fs = require("fs");
@@ -57,6 +61,7 @@ function loadLearnState() {
   if (!state.categoryWeights) state.categoryWeights = {};
   if (!state.comboPerf) state.comboPerf = { CONV: 1.0, EQ: 1.0, COND: 1.0, MARKOV: 1.0, JOUR: 1.0, NN: 0.3 };
   if (state.version < 5) state.version = 5;
+  if (state.version < 6) state.version = 6;
   return state;
 }
 
@@ -74,6 +79,94 @@ function saveLearnState(state) {
   } catch (e) {
     if (!IS_VERCEL) throw e;
   }
+}
+
+
+// ═══ MOTEUR STATISTIQUE v6 (prediction principale) ═══
+// Resultats honnetes (walk-forward, meme denominateur, amelioration13.js):
+//  Digital: ~6,9% (x1,24) sur le tiers recent; Non-Digital (global): ~5,7% (x1,03)
+//  Global: 6,29% (x1,13) sur les 5401 tirages recents vs 5,56% au hasard.
+const STATISTICAL_MODEL = {
+  digitalPrefix: "Digital",
+  poolStartYear: 2024,
+  decayHalfLifeDigitalDraws: 1000,
+  weights: { poolAll: 1/3, pool24: 1/3, decay1000: 1/3 },
+};
+function isDigitalType(typeName) {
+  return typeof typeName === "string" && typeName.startsWith(STATISTICAL_MODEL.digitalPrefix);
+}
+function drawYear(d) {
+  const p = (d.date || "").match(/(\d{4})/);
+  return p ? parseInt(p[1], 10) : 0;
+}
+function newStatisticalState() {
+  return {
+    gC: Array(NUM_RANGE + 1).fill(0), gD: 0,
+    poolAll: Array(NUM_RANGE + 1).fill(0), poolAllTot: 0,
+    pool24: Array(NUM_RANGE + 1).fill(0), pool24Tot: 0,
+    decW: Array(NUM_RANGE + 1).fill(0), decSum: 0,
+    decF: Math.pow(0.5, 1 / STATISTICAL_MODEL.decayHalfLifeDigitalDraws),
+  };
+}
+function updateStatisticalState(st, d) {
+  if (!d || !Array.isArray(d.gagnants)) return;
+  for (const n of d.gagnants) st.gC[n]++;
+  st.gD++;
+  if (!isDigitalType(d.type)) return;
+  for (let n = 1; n <= NUM_RANGE; n++) st.decW[n] *= st.decF;
+  st.decSum *= st.decF;
+  const inPool24 = drawYear(d) >= STATISTICAL_MODEL.poolStartYear;
+  for (const n of d.gagnants) {
+    st.poolAll[n]++; st.poolAllTot++; st.decW[n]++; st.decSum++;
+    if (inPool24) { st.pool24[n]++; st.pool24Tot++; }
+  }
+  if (Array.isArray(d.machine)) for (const n of d.machine) {
+    st.poolAll[n]++; st.poolAllTot++; st.decW[n]++; st.decSum++;
+    if (inPool24) { st.pool24[n]++; st.pool24Tot++; }
+  }
+}
+function buildStatisticalState(draws) {
+  const st = newStatisticalState();
+  for (let i = draws.length - 1; i >= 0; i--) updateStatisticalState(st, draws[i]);
+  return st;
+}
+function statisticalScoresFromState(st, typeFilter) {
+  const scores = Array(NUM_RANGE + 1).fill(0);
+  if (typeFilter && isDigitalType(typeFilter)) {
+    const w = STATISTICAL_MODEL.weights;
+    for (let n = 1; n <= NUM_RANGE; n++) {
+      scores[n] = w.poolAll * (st.poolAllTot ? st.poolAll[n] / st.poolAllTot : 0)
+                + w.pool24 * (st.pool24Tot ? st.pool24[n] / st.pool24Tot : 0)
+                + w.decay1000 * (st.decSum ? st.decW[n] / st.decSum : 0);
+    }
+  } else {
+    for (let n = 1; n <= NUM_RANGE; n++) scores[n] = st.gD ? st.gC[n] / (5 * st.gD) : 0;
+  }
+  return scores;
+}
+function rankedFromScores(scores, mode) {
+  const ranked = [];
+  for (let n = 1; n <= NUM_RANGE; n++) ranked.push({ num: n, raw: scores[n] });
+  ranked.sort((a, b) => (b.raw - a.raw) || (a.num - b.num));
+  return ranked.map(r => ({ num: r.num, score: +(r.raw * 1000).toFixed(2), votes: 0, criteria: [mode] }));
+}
+function statisticalRanked(draws, typeFilter) {
+  const st = buildStatisticalState(draws);
+  const mode = (typeFilter && isDigitalType(typeFilter)) ? "POOL_DIGITAL" : "GLOBAL";
+  return rankedFromScores(statisticalScoresFromState(st, typeFilter), mode);
+}
+function top5SetFromScores(scores) {
+  const best = [];
+  for (let n = 1; n <= NUM_RANGE; n++) {
+    const s = scores[n];
+    if (best.length < 5) best.push([s, n]);
+    else {
+      let mi = 0;
+      for (let j = 1; j < 5; j++) if (best[j][0] < best[mi][0]) mi = j;
+      if (s > best[mi][0]) best[mi] = [s, n];
+    }
+  }
+  return new Set(best.map(b => b[1]));
 }
 
 // ═══ CRITERES DE SCORING INDEPENDANTS ═══
@@ -340,273 +433,134 @@ function walkForwardLearn(draws, blockSize, nBlocks, startWeights) {
   return weights;
 }
 
-// ═══ BACKTEST SCORING ═══
-// Mesure le hit rate d'un jeu de poids sur les N derniers tirages
+// ═══ BACKTEST SCORING v6 (modele statistique, sans les anciens poids) ═══
+// Une seule passe chronologique incrementale: predit les nTest tirages les plus
+// recents en n'utilisant que leur passe (aucune fuite). Retourne hits/numeros.
 function backtestScore(draws, weights, nTest) {
-  nTest = nTest || 200;
-  const TOP_N = 15;
-  let hits = 0, total = 0;
-
-  for (let i = 0; i < Math.min(nTest, draws.length - 100); i++) {
+  nTest = nTest || 300;
+  if (!draws || draws.length < 600) return 0;
+  const st = newStatisticalState();
+  let hits = 0, total = 0, processed = 0;
+  for (let i = draws.length - 1; i >= 0; i--) {
     const target = draws[i];
-    const hist = draws.slice(i + 1);
-    const filt = hist.filter(d => d.type === target.type);
-    if (filt.length < 20) continue;
-
-    const parts = target.date.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-    let jour = null;
-    if (parts) { const dt = new Date(parseInt(parts[3]), parseInt(parts[2]) - 1, parseInt(parts[1])); jour = dt.getDay(); }
-
-    const tops = computeCriteriaTops(filt, hist, TOP_N, jour);
-    if (!tops) continue;
-
-    const ranked = convergenceScore(tops, weights);
-    const predicted = new Set(ranked.slice(0, 5).map(r => r.num));
-
-    for (const n of target.gagnants) {
-      total++;
-      if (predicted.has(n)) hits++;
+    if (i < nTest && processed >= 500 && target && Array.isArray(target.gagnants)) {
+      const top = top5SetFromScores(statisticalScoresFromState(st, target.type));
+      for (const n of target.gagnants) { total++; if (top.has(n)) hits++; }
     }
+    updateStatisticalState(st, target);
+    processed++;
   }
-
   return total > 0 ? hits / total : 0;
 }
 
-// ═══ PREDICTION PAR CONVERGENCE v5 ═══
-// todayDraws: tirages deja sortis aujourd'hui (optionnel, pour same-day boost)
+// Top5 walk-forward pour TOUS les tirages en une passe chronologique (index = meme ordre que draws, newest-first).
+function walkForwardTop5(draws) {
+  const out = new Array(draws.length).fill(null);
+  const st = newStatisticalState();
+  let processed = 0;
+  for (let i = draws.length - 1; i >= 0; i--) {
+    if (processed >= 500 && draws[i] && Array.isArray(draws[i].gagnants)) {
+      const scores = statisticalScoresFromState(st, draws[i].type);
+      out[i] = [...Array(NUM_RANGE)].map((_, k) => k + 1)
+        .sort((a, b) => (scores[b] - scores[a]) || (a - b)).slice(0, 5);
+    }
+    updateStatisticalState(st, draws[i]);
+    processed++;
+  }
+  return out;
+}
+
+// ═══ PREDICTION v6 (moteur statistique) ═══
+// combos[0] = top5 statistique PUR (sans ajustement de somme/parite qui
+// degradent le hit-rate par numero). Les scores NN, s'ils sont fournis,
+// sont proposes en combo separe et ne diluent plus le combo principal.
 function predictConvergence(draws, typeFilter, jourSemaine, todayDraws, nnScores) {
+  if (!draws || draws.length < 500) return null;
   const filtered = typeFilter ? draws.filter(d => d.type === typeFilter) : draws;
-  if (filtered.length < 20) return null;
+  if (typeFilter && filtered.length === 0) return null;
 
-  const state = loadLearnState();
-  const weights = typeFilter ? getWeightsForType(state, typeFilter) : state.criteriaWeights;
-  const tops = computeCriteriaTops(filtered, draws, state.topNPerCriteria || 15, jourSemaine, todayDraws);
-  if (!tops) return null;
+  const st = buildStatisticalState(draws);
+  const mode = (typeFilter && isDigitalType(typeFilter)) ? "POOL_DIGITAL" : "GLOBAL";
+  const ranked = rankedFromScores(statisticalScoresFromState(st, typeFilter), mode);
+  const top5 = ranked.slice(0, 5).map(r => r.num);
 
-  const ranked = convergenceScore(tops, weights);
+  const nnTop5 = (nnScores && nnScores.length >= 5) ? nnScores.slice(0, 5).map(s => s.num) : [];
+  const commonNums = top5.filter(n => nnTop5.includes(n));
 
-  function valide(nums) {
-    const s = nums.reduce((a, b) => a + b, 0);
-    const p = nums.filter(n => n % 2 === 0).length;
-    const h = nums.filter(n => n > 45).length;
-    return s >= 160 && s <= 290 && p >= 1 && p <= 4 && h >= 1 && h <= 4;
-  }
-
-  function ajuster(nums) {
-    let att = [...nums];
-    for (let iter = 0; iter < 20; iter++) {
-      if (valide(att)) return att.sort((a, b) => a - b);
-      const s = att.reduce((a, b) => a + b, 0);
-      const p = att.filter(n => n % 2 === 0).length;
-      const h = att.filter(n => n > 45).length;
-      let idx, cond;
-      if (s < 160) { idx = att.indexOf(Math.min(...att)); cond = r => r.num > att[idx] && !att.includes(r.num); }
-      else if (s > 290) { idx = att.indexOf(Math.max(...att)); cond = r => r.num < att[idx] && !att.includes(r.num); }
-      else if (p < 1) { idx = att.findIndex(n => n % 2 === 1); cond = r => r.num % 2 === 0 && !att.includes(r.num); }
-      else if (p > 4) { idx = att.findIndex(n => n % 2 === 0); cond = r => r.num % 2 === 1 && !att.includes(r.num); }
-      else if (h < 1) { idx = att.findIndex(n => n <= 45); cond = r => r.num > 45 && !att.includes(r.num); }
-      else if (h > 4) { idx = att.findIndex(n => n > 45); cond = r => r.num <= 45 && !att.includes(r.num); }
-      else break;
-      if (idx < 0) idx = att.length - 1;
-      const rep = ranked.find(cond);
-      if (rep) att[idx] = rep.num; else break;
-    }
-    return att.sort((a, b) => a - b);
-  }
-
-  // Generer les combos individuels
-  const subCombos = [];
-
-  // Combo A: CONVERGENCE PURE
-  subCombos.push({
-    key: "CONV", nom: "CONVERGENCE",
-    nums: ajuster(ranked.slice(0, 5).map(r => r.num)),
-    confiance: "HAUTE",
-    detail: ranked.slice(0, 5).map(r => `N${r.num}(${r.votes}crit)`).join(", "),
-  });
-
-  // Combo B: CONVERGENCE EQUILIBREE (2P+3I)
-  const imps = ranked.filter(r => r.num % 2 === 1);
-  const prs = ranked.filter(r => r.num % 2 === 0);
-  const eq = ajuster([...prs.slice(0, 2).map(r => r.num), ...imps.slice(0, 3).map(r => r.num)]);
-  if (eq.length === 5) subCombos.push({ key: "EQ", nom: "CONVERGENCE EQ", nums: eq, confiance: "HAUTE" });
-
-  // Combo C: CONDITIONNEL+
-  const condConv = ranked.filter(r => r.votes >= 2 && r.criteria.includes("conditionnel")).slice(0, 7);
-  if (condConv.length >= 5) {
-    subCombos.push({ key: "COND", nom: "CONDITIONNEL+", nums: ajuster(condConv.slice(0, 5).map(r => r.num)), confiance: "HAUTE" });
-  }
-
-  // Combo D: MARKOV+
-  const mkConv = ranked.filter(r => r.votes >= 2 && r.criteria.includes("markov2")).slice(0, 7);
-  if (mkConv.length >= 5) {
-    subCombos.push({ key: "MARKOV", nom: "MARKOV+", nums: ajuster(mkConv.slice(0, 5).map(r => r.num)), confiance: "HAUTE" });
-  }
-
-  // Combo E: JOUR+
-  if (jourSemaine !== undefined && jourSemaine !== null) {
-    const jourConv = ranked.filter(r => r.votes >= 2 && r.criteria.includes("jourAffinity")).slice(0, 7);
-    if (jourConv.length >= 5) {
-      subCombos.push({ key: "JOUR", nom: "JOUR+", nums: ajuster(jourConv.slice(0, 5).map(r => r.num)), confiance: "MOYENNE" });
-    }
-  }
-
-  // ═══ SUPER COMBO v2: fusion classique + NN ═══
-  const comboWeights = state.comboPerf || {};
-  const numScore = {};
-  const numSources = {};
-  for (const sc of subCombos) {
-    const w = comboWeights[sc.key] || 1.0;
-    for (let rank = 0; rank < sc.nums.length; rank++) {
-      const n = sc.nums[rank];
-      numScore[n] = (numScore[n] || 0) + w * (1.2 - rank * 0.1);
-      if (!numSources[n]) numSources[n] = [];
-      numSources[n].push(sc.key);
-    }
-  }
-
-  // Integrer les scores du reseau neuronal (si disponibles)
-  if (nnScores && nnScores.length > 0) {
-    const nnWeight = comboWeights.NN || 1.0;
-    const maxProb = nnScores[0].prob || 1;
-    for (let i = 0; i < Math.min(20, nnScores.length); i++) {
-      const n = nnScores[i].num;
-      const normScore = (nnScores[i].prob / maxProb) * nnWeight * 1.2;
-      numScore[n] = (numScore[n] || 0) + normScore;
-      if (!numSources[n]) numSources[n] = [];
-      if (!numSources[n].includes("NN")) numSources[n].push("NN");
-    }
-  }
-
-  const superCandidates = Object.entries(numScore)
-    .map(([n, s]) => ({ num: parseInt(n), score: s, sources: numSources[parseInt(n)] || [] }))
-    .sort((a, b) => b.score - a.score);
-  const superNums = ajuster(superCandidates.slice(0, 5).map(c => c.num));
-  const hasNN = nnScores && nnScores.length > 0;
-  const superDetail = superCandidates.slice(0, 5)
-    .map(c => `N${c.num}(${c.sources.length}strat${c.sources.includes("NN")?" +IA":""})`).join(", ");
-
-  // Numeros classique top5 et IA top5 + en commun
-  const classicTop5 = ranked.slice(0, 5).map(r => r.num);
-  const nnTop5 = [];
-  if (nnScores && nnScores.length >= 5) {
-    for (let i = 0; i < 5; i++) nnTop5.push(nnScores[i].num);
-  }
-  const commonNums = classicTop5.filter(n => nnTop5.includes(n));
-
-  // SUPER COMBO v2 en premier, puis les combos individuels
   const combos = [];
   combos.push({
-    nom: hasNN ? "SUPER COMBO v2" : "SUPER COMBO",
-    nums: superNums,
-    confiance: "MAXIMALE",
-    detail: superDetail,
-    isSuper: true,
-    commonNums,
-    classicTop5,
-    nnTop5,
+    key: "SUPER", nom: "SUPER COMBO v6 (statistique)",
+    nums: [...top5].sort((a, b) => a - b),
+    confiance: "MAXIMALE", isSuper: true,
+    classicTop5: top5, nnTop5, commonNums,
+    detail: ranked.slice(0, 5).map(r => "N" + r.num + "(" + (r.score / 10).toFixed(2) + "%)").join(", "),
   });
-  for (const sc of subCombos) {
-    combos.push({ nom: sc.nom, nums: sc.nums, confiance: sc.confiance, detail: sc.detail });
+
+  const evens = ranked.filter(r => r.num % 2 === 0).slice(0, 2).map(r => r.num);
+  const odds = ranked.filter(r => r.num % 2 === 1).slice(0, 3).map(r => r.num);
+  if (evens.length === 2 && odds.length === 3) {
+    combos.push({
+      key: "EQ", nom: "SUPER EQ (2P+3I)",
+      nums: [...evens, ...odds].sort((a, b) => a - b),
+      confiance: "HAUTE",
+    });
+  }
+  combos.push({
+    key: "RESERVE", nom: "RESERVE (rangs 6-10)",
+    nums: ranked.slice(5, 10).map(r => r.num).sort((a, b) => a - b),
+    confiance: "MOYENNE",
+    detail: ranked.slice(5, 10).map(r => "N" + r.num).join(", "),
+  });
+  if (nnTop5.length === 5) {
+    combos.push({
+      key: "NN", nom: "IA - RESEAU NEURONAL",
+      nums: [...nnTop5].sort((a, b) => a - b),
+      confiance: "IA",
+    });
   }
 
+  const state = loadLearnState();
   return {
     top20: ranked.slice(0, 20),
     combos,
     nbTirages: filtered.length,
-    dernier: filtered[0],
-    weights: typeFilter ? weights : state.criteriaWeights,
+    dernier: filtered[0] || draws[0],
+    weights: state.criteriaWeights,
+    mode,
+    model: "STATISTICAL_v6",
+    poolStats: {
+      tiragesGlobal: st.gD,
+      slotsPoolDigital: st.poolAllTot,
+      slotsPoolDigital2024: st.pool24Tot,
+    },
   };
 }
 
-// ═══ LEARN AND ADAPT v5 (cumulatif + validation par backtest) ═══
+// ═══ LEARN AND ADAPT v6 (validation du modele statistique) ═══
+// Le modele v6 n'a pas de poids libres a apprendre: on mesure son backtest
+// walk-forward sur les 300 derniers tirages et on journalise la performance.
 function learnAndAdapt() {
   const db = loadDB();
   if (db.draws.length < 500) return null;
-
   const state = loadLearnState();
-  const oldGlobalScore = backtestScore(db.draws, state.criteriaWeights, 300);
-
-  // Walk-forward global: demarre des poids actuels (cumulatif)
-  const candidateWeights = walkForwardLearn(db.draws, 300, 5, state.criteriaWeights);
-  const newGlobalScore = backtestScore(db.draws, candidateWeights, 300);
-
-  // Ne garder que si c'est une amelioration (ou equivalent)
-  if (newGlobalScore >= oldGlobalScore) {
-    state.criteriaWeights = candidateWeights;
-    console.log("[LEARN v5] Global: " + (oldGlobalScore * 100).toFixed(2) + "% -> " + (newGlobalScore * 100).toFixed(2) + "% AMELIORE");
-  } else {
-    // Blend: 70% nouveau + 30% ancien pour ne pas perdre le progres
-    for (const k of Object.keys(state.criteriaWeights)) {
-      if (k === "antiRepet") continue;
-      state.criteriaWeights[k] = state.criteriaWeights[k] * 0.3 + candidateWeights[k] * 0.7;
-    }
-    const blendScore = backtestScore(db.draws, state.criteriaWeights, 300);
-    console.log("[LEARN v5] Global: " + (oldGlobalScore * 100).toFixed(2) + "% -> blend " + (blendScore * 100).toFixed(2) + "% (candidat " + (newGlobalScore * 100).toFixed(2) + "% etait pire)");
-  }
+  const score = backtestScore(db.draws, state.criteriaWeights, 300);
+  const base = 5 / NUM_RANGE;
+  console.log("[LEARN v6] Modele statistique (pool Digital + global) - backtest 300 tirages: "
+    + (score * 100).toFixed(2) + "% (x" + (score / base).toFixed(2) + " vs hasard "
+    + (base * 100).toFixed(2) + "%)");
 
   state.lastBacktest = new Date().toISOString();
-  state.backtestHistory.push({
-    date: state.lastBacktest,
-    weights: { ...state.criteriaWeights },
-    score: newGlobalScore >= oldGlobalScore ? newGlobalScore : backtestScore(db.draws, state.criteriaWeights, 300),
-    prevScore: oldGlobalScore,
-    improved: newGlobalScore >= oldGlobalScore,
-  });
+  state.backtestHistory = state.backtestHistory || [];
+  state.backtestHistory.push({ date: state.lastBacktest, model: "STATISTICAL_v6", score, nTest: 300 });
   if (state.backtestHistory.length > 50) state.backtestHistory = state.backtestHistory.slice(-50);
-  state.version = 5;
+  state.performanceLog = state.performanceLog || [];
+  state.performanceLog.push({ date: state.lastBacktest, globalScore: score, model: "STATISTICAL_v6", trainedOn: db.draws.length });
+  if (state.performanceLog.length > 100) state.performanceLog = state.performanceLog.slice(-100);
+  state.version = 6;
+  state.model = "STATISTICAL_v6";
   state.trainedOn = db.draws.length;
   state.trainedPeriod = db.draws[db.draws.length - 1]?.date + " - " + db.draws[0]?.date;
-
-  // Walk-forward par categorie: demarre des poids categorie actuels
-  for (const [cat, types] of Object.entries(DRAW_CATEGORIES)) {
-    const catDraws = db.draws.filter(d => types.includes(d.type));
-    if (catDraws.length < 200) continue;
-
-    const currentCatWeights = state.categoryWeights[cat] || { ...state.criteriaWeights };
-    const oldCatScore = backtestScore(catDraws, currentCatWeights, 150);
-    const blockSz = Math.min(150, Math.floor(catDraws.length / 4));
-    const candidateCat = walkForwardLearn(catDraws, blockSz, 4, currentCatWeights);
-    const newCatScore = backtestScore(catDraws, candidateCat, 150);
-
-    if (newCatScore >= oldCatScore) {
-      state.categoryWeights[cat] = candidateCat;
-      console.log("  [" + cat + "] " + (oldCatScore * 100).toFixed(2) + "% -> " + (newCatScore * 100).toFixed(2) + "% AMELIORE");
-    } else {
-      // Blend pour cette categorie aussi
-      const blended = {};
-      for (const k of Object.keys(currentCatWeights)) {
-        blended[k] = k === "antiRepet" ? currentCatWeights[k] : currentCatWeights[k] * 0.3 + candidateCat[k] * 0.7;
-      }
-      const blendCatScore = backtestScore(catDraws, blended, 150);
-      if (blendCatScore > oldCatScore) {
-        state.categoryWeights[cat] = blended;
-        console.log("  [" + cat + "] " + (oldCatScore * 100).toFixed(2) + "% -> blend " + (blendCatScore * 100).toFixed(2) + "%");
-      } else {
-        state.categoryWeights[cat] = currentCatWeights;
-        console.log("  [" + cat + "] " + (oldCatScore * 100).toFixed(2) + "% CONSERVE (candidat " + (newCatScore * 100).toFixed(2) + "% pire)");
-      }
-    }
-  }
-
-  // Persistance des scores pour suivi de progression
-  if (!state.performanceLog) state.performanceLog = [];
-  state.performanceLog.push({
-    date: state.lastBacktest,
-    globalScore: backtestScore(db.draws, state.criteriaWeights, 300),
-    categoryScores: Object.fromEntries(
-      Object.entries(state.categoryWeights).map(([cat, w]) => {
-        const catDraws = db.draws.filter(d => (DRAW_CATEGORIES[cat] || []).includes(d.type));
-        return [cat, catDraws.length >= 100 ? backtestScore(catDraws, w, 150) : null];
-      })
-    ),
-    trainedOn: db.draws.length,
-  });
-  if (state.performanceLog.length > 100) state.performanceLog = state.performanceLog.slice(-100);
-
   saveLearnState(state);
-
-  console.log("[LEARN v5] Termine. " + Object.keys(state.categoryWeights).length + " categories, " + db.draws.length + " tirages");
   return state;
 }
 
@@ -614,5 +568,6 @@ module.exports = {
   loadLearnState, saveLearnState, getWeightsForType,
   computeCriteriaTops, convergenceScore, backtestScore,
   walkForwardLearn, predictConvergence, learnAndAdapt,
+  statisticalRanked, walkForwardTop5, isDigitalType, STATISTICAL_MODEL,
   DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType,
 };

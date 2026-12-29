@@ -5,7 +5,7 @@ const https = require("https");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
-const { learnAndAdapt, loadLearnState, predictConvergence, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore } = require("./apprentissage");
+const { learnAndAdapt, loadLearnState, predictConvergence, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore } = require("./apprentissage");
 const { NeuralNet, trainNeural, predictNeural, MODEL_PATH } = require("./neural");
 const { LSTMNet, trainLSTM, predictLSTM, LSTM_MODEL_PATH } = require("./lstm");
 
@@ -1102,6 +1102,7 @@ app.post("/api/backtest-custom", (req, res) => {
     const perDraw = {};
     const winList = [];
     let totalPlays = 0, totalGainBot = 0, totalGainIA = 0, totalGainLSTM = 0;
+    const wfTop5 = walkForwardTop5(db.draws); // v6: top5 walk-forward en passe unique (index aligné sur db.draws)
 
     // DC = UP/DOWN: matchs comptes separement gagnants vs machine, on prend le meilleur
     function countHitsDC(nums, gagnants, machine) {
@@ -1129,13 +1130,9 @@ app.post("/api/backtest-custom", (req, res) => {
       if (filtered.length < 20) continue;
 
       const jour = dt.getDay();
-      const cat = getCategoryForType(target.type);
-      const w = state.categoryWeights[cat] || state.criteriaWeights;
-      const tops = computeCriteriaTops(filtered, hist, 15, jour);
-      if (!tops) continue;
-
-      const ranked = convergenceScore(tops, w);
-      const botAll = pickN >= 5 ? ajusterBT(ranked.slice(0, 5).map(r => r.num), ranked) : ranked.slice(0, 5).map(r => r.num);
+      // BOT = moteur statistique v6 (pool Digital / frequence globale), top5 pur sans ajustement
+      const botAll = wfTop5[i] || [];
+      if (botAll.length < 5) continue;
       const botNums = botAll.slice(0, pickN);
       let iaNums = [], iaAll = [];
       if (neuralNet) {
