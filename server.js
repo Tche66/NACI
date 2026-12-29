@@ -3,6 +3,7 @@ const path = require("path");
 const fs = require("fs");
 const https = require("https");
 const crypto = require("crypto");
+const { Pool } = require("pg");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
@@ -163,7 +164,9 @@ function computeBacktestAuto(db) {
 
 // ── SaaS: utilisateurs + donnees par utilisateur ──
 const USERS_PATH = getDataPath("users.json");
-function loadUsers() {
+let pgPool = null;
+let usersCache = null;
+function loadUsersJson() {
   try {
     if (fs.existsSync(USERS_PATH)) {
       const d = JSON.parse(fs.readFileSync(USERS_PATH, "utf8"));
@@ -172,20 +175,67 @@ function loadUsers() {
   } catch (e) {}
   return { users: [] };
 }
-function saveUsers(data) { fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2), "utf8"); }
+function saveUsersJson(data) { fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2), "utf8"); }
+function loadUsers() {
+  if (usersCache) return { users: usersCache };
+  return loadUsersJson();
+}
+async function saveUsers(data) {
+  if (pgPool) {
+    usersCache = data.users;
+    await persistUsers(data.users);
+  } else {
+    saveUsersJson(data);
+  }
+}
 function userBetsPath(userId) {
   const dir = path.join(path.dirname(getDataPath("mes_paris.json")), "data", "users", String(userId || "anon"));
   return path.join(dir, "mes_paris.json");
 }
-function loadBets(userId) {
+function loadBetsJson(userId) {
   const p = userBetsPath(userId);
   if (!fs.existsSync(p)) return { bets: [], budget: { total: 0, daily: 0 } };
   return JSON.parse(fs.readFileSync(p, "utf8"));
 }
-function saveBets(data, userId) {
+function saveBetsJson(data, userId) {
   const p = userBetsPath(userId);
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
+}
+async function loadBets(userId) {
+  if (!pgPool) return loadBetsJson(userId);
+  const betsRes = await pgPool.query("SELECT payload FROM bets WHERE user_id = $1 ORDER BY created_at ASC, id ASC", [userId]);
+  const budgetRes = await pgPool.query("SELECT daily, total FROM budgets WHERE user_id = $1", [userId]);
+  const b = budgetRes.rows[0];
+  return {
+    bets: betsRes.rows.map(r => r.payload),
+    budget: { total: b ? Number(b.total) : 0, daily: b ? Number(b.daily) : 0 }
+  };
+}
+async function saveBets(data, userId) {
+  if (!pgPool) return saveBetsJson(data, userId);
+  const client = await pgPool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM bets WHERE user_id = $1", [userId]);
+    for (const bet of data.bets) {
+      await client.query(
+        "INSERT INTO bets(id, user_id, date, tirage, source, mode, payload, stake_total, created_at) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9) ON CONFLICT(id) DO UPDATE SET user_id=EXCLUDED.user_id, date=EXCLUDED.date, tirage=EXCLUDED.tirage, source=EXCLUDED.source, mode=EXCLUDED.mode, payload=EXCLUDED.payload, stake_total=EXCLUDED.stake_total, created_at=EXCLUDED.created_at",
+        [bet.id, userId, bet.date || null, bet.tirage || null, bet.source || null, bet.mode || null, JSON.stringify(bet), bet.stakeTotal || bet.mise || 0, bet.createdAt || new Date().toISOString()]
+      );
+    }
+    await client.query(
+      "INSERT INTO budgets(user_id, daily, total) VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET daily=EXCLUDED.daily, total=EXCLUDED.total, updated_at=now()",
+      [userId, (data.budget && data.budget.daily) || 0, (data.budget && data.budget.total) || 0]
+    );
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
+  return true;
 }
 function normalizePhone(value) {
   let p = String(value || "").trim().replace(/[\s()./-]/g, "");
@@ -221,9 +271,105 @@ function publicUser(u) {
     identifier: phone ? formatPhone(phone) : (u.email || null),
     email: u.email || null,
     plan: u.plan,
+    planExpiresAt: u.planExpiresAt || null,
     role: u.role,
     createdAt: u.createdAt
   };
+}
+
+// ── SaaS hybride: Neon (PostgreSQL) pour users/paris/abonnements, JSON pour le moteur ──
+const SAAS_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id text PRIMARY KEY,
+  phone text UNIQUE,
+  email text UNIQUE,
+  password_hash text NOT NULL,
+  plan text NOT NULL DEFAULT 'free',
+  role text NOT NULL DEFAULT 'user',
+  plan_expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'none',
+  provider text,
+  provider_customer_id text,
+  provider_subscription_id text,
+  current_period_start timestamptz,
+  current_period_end timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS bets (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date text,
+  tirage text,
+  source text,
+  mode text,
+  payload jsonb NOT NULL,
+  stake_total numeric NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS budgets (
+  user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  daily integer NOT NULL DEFAULT 0,
+  total integer NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bets_user_created_idx ON bets(user_id, created_at);
+CREATE INDEX IF NOT EXISTS subscriptions_user_idx ON subscriptions(user_id);
+`;
+function rowToUser(r) {
+  return {
+    id: r.id,
+    phone: r.phone || undefined,
+    email: r.email || undefined,
+    passwordHash: r.password_hash,
+    plan: r.plan,
+    role: r.role,
+    planExpiresAt: r.plan_expires_at ? new Date(r.plan_expires_at).toISOString() : undefined,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined
+  };
+}
+async function refreshUsersCache() {
+  if (!pgPool) return;
+  const res = await pgPool.query("SELECT id, phone, email, password_hash, plan, role, plan_expires_at, created_at FROM users ORDER BY created_at ASC");
+  usersCache = res.rows.map(rowToUser);
+}
+async function initNeonStore() {
+  if (!process.env.DATABASE_URL) return false;
+  const url = process.env.DATABASE_URL;
+  const needsSsl = /sslmode=require|neon\.tech|supabase\.co/i.test(url);
+  pgPool = new Pool({ connectionString: url, ssl: needsSsl ? { rejectUnauthorized: false } : false, max: 5 });
+  await pgPool.query(SAAS_SCHEMA_SQL);
+  await refreshUsersCache();
+  return true;
+}
+async function persistUsers(users) {
+  if (!pgPool) return;
+  const client = await pgPool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const u of users) {
+      const phone = storedPhone(u);
+      await client.query(
+        "INSERT INTO users(id, phone, email, password_hash, plan, role, plan_expires_at, created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET phone=EXCLUDED.phone, email=EXCLUDED.email, password_hash=EXCLUDED.password_hash, plan=EXCLUDED.plan, role=EXCLUDED.role, plan_expires_at=EXCLUDED.plan_expires_at",
+        [u.id, phone, u.email || null, u.passwordHash, u.plan || "free", u.role || "user", u.planExpiresAt || null, u.createdAt || new Date().toISOString()]
+      );
+      await client.query(
+        "INSERT INTO subscriptions(id, user_id, status, provider, current_period_end, updated_at) VALUES($1,$2,$3,'manual',$4,now()) ON CONFLICT(id) DO UPDATE SET user_id=EXCLUDED.user_id, status=EXCLUDED.status, current_period_end=EXCLUDED.current_period_end, updated_at=now()",
+        [`sub_manual_${u.id}`, u.id, u.plan === "premium" ? "active" : "inactive", u.planExpiresAt || null]
+      );
+    }
+    await client.query("COMMIT");
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  } finally {
+    client.release();
+  }
 }
 
 const MONTHS_FR = [
@@ -999,7 +1145,8 @@ function requireUser(req, res) {
 function requirePremium(req, res) {
   const u = sessionUser(req);
   if (!u) { res.status(401).json({ error: "Non connecte" }); return null; }
-  if (u.plan !== "premium" && u.role !== "admin") { res.status(402).json({ error: "Fonction Premium : passez au plan Premium." }); return null; }
+  const planExpired = u.planExpiresAt && new Date(u.planExpiresAt).getTime() <= Date.now();
+  if ((u.plan !== "premium" || planExpired) && u.role !== "admin") { res.status(402).json({ error: "Fonction Premium : passez au plan Premium." }); return null; }
   req.user = u;
   return u;
 }
@@ -1021,27 +1168,29 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.post("/api/auth/register", (req, res) => {
+app.post("/api/auth/register", async (req, res) => {
   const phone = normalizePhone(req.body?.phone || req.body?.email || "");
   const password = String(req.body?.password || "");
   if (!isValidPhone(phone)) return res.json({ error: "Numero de telephone invalide (8 a 15 chiffres ; indicatif pays accepte, ex. +225 07 08 12 34 56)" });
   if (password.length < 8) return res.json({ error: "Mot de passe trop court (8 caracteres minimum)" });
+  if (pgPool) await refreshUsersCache();
   const data = loadUsers();
   if (data.users.some(u => storedPhone(u) === phone)) return res.json({ error: "Un compte existe deja avec ce numero de telephone" });
   const user = { id: "u_" + crypto.randomBytes(8).toString("hex"), phone, passwordHash: hashPw(password), plan: "free", role: roleForPhone(phone), createdAt: new Date().toISOString() };
-  data.users.push(user); saveUsers(data);
+  data.users.push(user); await saveUsers(data);
   setSession(res, user);
   res.json({ success: true, user: publicUser(user) });
 });
-app.post("/api/auth/login", (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
   const rawIdentifier = req.body?.phone || req.body?.email || "";
   const phone = normalizePhone(rawIdentifier);
   const email = String(rawIdentifier || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
+  if (pgPool) await refreshUsersCache();
   const data = loadUsers();
   const user = data.users.find(u => storedPhone(u) === phone || u.email === email);
   if (!user || !verifyPw(password, user.passwordHash)) return res.json({ error: "Numero de telephone ou mot de passe incorrect" });
-  if (roleForIdentifier(rawIdentifier) === "admin" && user.role !== "admin") { user.role = "admin"; saveUsers(data); }
+  if (roleForIdentifier(rawIdentifier) === "admin" && user.role !== "admin") { user.role = "admin"; await saveUsers(data); }
   setSession(res, user);
   res.json({ success: true, user: publicUser(user) });
 });
@@ -1053,7 +1202,7 @@ app.get("/api/auth/me", (req, res) => {
   const u = sessionUser(req);
   res.json({ user: u ? publicUser(u) : null });
 });
-app.post("/api/auth/premium", (req, res) => {
+app.post("/api/auth/premium", async (req, res) => {
   const u = requireUser(req, res); if (!u) return;
   const demoAllowed = process.env.NACI_ALLOW_DEMO_PREMIUM === "true" || process.env.NODE_ENV !== "production";
   if (u.role !== "admin" && !demoAllowed) {
@@ -1063,7 +1212,7 @@ app.post("/api/auth/premium", (req, res) => {
   const t = data.users.find(x => x.id === u.id);
   if (!t) return res.json({ error: "Utilisateur introuvable" });
   t.plan = "premium";
-  saveUsers(data);
+  await saveUsers(data);
   res.json({ success: true, demo: u.role !== "admin", user: publicUser(t) });
 });
 app.get("/api/admin/users", (req, res) => {
@@ -1071,13 +1220,13 @@ app.get("/api/admin/users", (req, res) => {
   const users = loadUsers().users.map(x => publicUser(x));
   res.json({ users, count: users.length });
 });
-app.post("/api/admin/set-plan", (req, res) => {
+app.post("/api/admin/set-plan", async (req, res) => {
   const u = requireAdmin(req, res); if (!u) return;
   const id = String(req.body?.id || ""); const plan = req.body?.plan === "premium" ? "premium" : "free";
   const data = loadUsers();
   const t = data.users.find(x => x.id === id);
   if (!t) return res.json({ error: "Utilisateur introuvable" });
-  t.plan = plan; saveUsers(data);
+  t.plan = plan; await saveUsers(data);
   res.json({ success: true, user: publicUser(t) });
 });
 app.get("/api/admin/stats", (req, res) => {
@@ -1854,8 +2003,8 @@ app.get("/api/paris-table", (req, res) => {
   res.json(PARIS_TABLE);
 });
 
-app.get("/api/mes-paris", (req, res) => {
-  const data = loadBets(req.user.id);
+app.get("/api/mes-paris", async (req, res) => {
+  const data = await loadBets(req.user.id);
   const db = loadDB();
   // Calculer les resultats pour les paris passes
   for (const bet of data.bets) {
@@ -1882,7 +2031,7 @@ app.get("/api/mes-paris", (req, res) => {
     bet.gain = gain;
     bet.net = gain - (bet.stakeTotal || bet.mise);
   }
-  saveBets(data, req.user.id);
+  await saveBets(data, req.user.id);
 
   // Stats globales
   const resolved = data.bets.filter(b => b.resolved);
@@ -1931,16 +2080,16 @@ app.get("/api/mes-paris", (req, res) => {
   });
 });
 
-app.post("/api/mes-paris/budget", (req, res) => {
+app.post("/api/mes-paris/budget", async (req, res) => {
   const { daily } = req.body || {};
-  const data = loadBets(req.user.id);
+  const data = await loadBets(req.user.id);
   data.budget = data.budget || { total: 0, daily: 0 };
   data.budget.daily = Math.max(0, parseInt(daily, 10) || 0);
-  saveBets(data, req.user.id);
+  await saveBets(data, req.user.id);
   res.json({ success: true, budget: data.budget });
 });
 
-app.post("/api/placer-pari", (req, res) => {
+app.post("/api/placer-pari", async (req, res) => {
   const { tirage, source, mode, mise, nums, date } = req.body || {};
   if (!tirage || !source || !mode || !mise || !nums) return res.json({ error: "Parametres manquants" });
   if (mise < 25 || mise > 100000) return res.json({ error: "Mise entre 25 et 100000 FCFA" });
@@ -1948,7 +2097,7 @@ app.post("/api/placer-pari", (req, res) => {
   if (!pari) return res.json({ error: "Type de pari invalide" });
   if (nums.length < pari.pick) return res.json({ error: `Il faut ${pari.pick} numeros pour ${pari.label}` });
 
-  const data = loadBets(req.user.id);
+  const data = await loadBets(req.user.id);
   const now = new Date();
   const dateStr = date || `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
   const stakeTotal = betStake(pari, Math.min(nums.length, pari.pick), mise);
@@ -2021,17 +2170,17 @@ app.post("/api/placer-pari", (req, res) => {
     bet.net = gain - stakeTotal;
   }
 
-  saveBets(data, req.user.id);
+  await saveBets(data, req.user.id);
   res.json({ success: true, bet });
 });
 
-app.delete("/api/supprimer-pari/:id", (req, res) => {
-  const data = loadBets(req.user.id);
+app.delete("/api/supprimer-pari/:id", async (req, res) => {
+  const data = await loadBets(req.user.id);
   const idx = data.bets.findIndex(b => b.id === req.params.id);
   if (idx < 0) return res.json({ error: "Pari introuvable" });
   const removed = data.bets.splice(idx, 1)[0];
   if (removed.resolved) data.budget.total = Math.max(0, (data.budget.total || 0) - (removed.stakeTotal || removed.mise));
-  saveBets(data, req.user.id);
+  await saveBets(data, req.user.id);
   res.json({ success: true });
 });
 
@@ -2104,7 +2253,15 @@ if (IS_VERCEL) {
   } catch (e) {}
   module.exports = app;
 } else {
-  app.listen(PORT, () => {
+  (async () => {
+    try {
+      const neonOn = await initNeonStore();
+      if (neonOn) console.log("[Neon] SaaS connecte (utilisateurs/paris/abonnements); moteur en JSON.");
+    } catch (e) {
+      console.error("[Neon] Echec de connexion, repli JSON local:", e.message);
+      if (pgPool) { try { await pgPool.end(); } catch (_) {} pgPool = null; usersCache = null; }
+    }
+    app.listen(PORT, () => {
     console.log(`\n╔══════════════════════════════════════════════════╗`);
     console.log(`║  LONACI DASHBOARD — http://localhost:${PORT}        ║`);
     console.log(`║  Auto-update activé (toutes les minutes)         ║`);
@@ -2117,5 +2274,6 @@ if (IS_VERCEL) {
     try { autoSavePredictions(db); } catch (e) { console.log("[AUTO-SAVE] Erreur:", e.message); }
     try { retroSavePredictions(db); } catch (e) { console.log("[RETRO] Erreur:", e.message); }
     catchUpResults().catch(e => console.log("[CATCHUP] Erreur:", e.message));
-  });
+    });
+  })();
 }

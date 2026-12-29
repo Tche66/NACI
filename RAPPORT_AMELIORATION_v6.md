@@ -394,3 +394,26 @@ La page publique (§17) gagne deux visuels générés dans la charte verte de NA
 - **Vitrine mobile** : smartphone montrant un tableau de bord d’analyse générique (étoiles ★, courbe, numéros) à côté des bénéfices concrets — heures ★, Mon Jeu borné en gratuit, transparence du backtest. Le visuel est présenté comme une illustration (`alt` explicite), pas comme une capture réelle de l’application.
 
 Aucun chiffre marketing nouveau : les visuels accompagnent les mesures déjà documentées (§11–§16, §19). Vérification : page et images servies en `200 image/jpeg` par le serveur de l’aperçu.
+
+---
+
+## 21. Mode hybride Neon + JSON : les données SaaS partent en PostgreSQL
+
+Sur proposition de l'utilisateur : Neon ne reçoit que les données SaaS — `users` (téléphone normalisé, `password_hash` scrypt, plan, rôle, `plan_expires_at`), `bets` (payload JSONB complet du pari, pour ne pas perdre les champs calculés), `budgets` (plafond quotidien + total) et `subscriptions` (statut, prestataire, période). Le moteur de prédiction reste intégralement en fichiers JSON (`lonaci_db.json`, historique, `apprentissage_state.json`, modèles NN/LSTM) : aucune refonte du moteur.
+
+Implémentation dans `server.js` :
+
+- Si `DATABASE_URL` est défini : un pool `pg` est ouvert au démarrage, le schéma SaaS est créé (`CREATE TABLE IF NOT EXISTS`), les utilisateurs sont chargés en cache mémoire (les vérifications de session/`requirePremium` restent synchrones), et les routes comptes/paris écrivent en PostgreSQL. `requirePremium` respecte désormais `plan_expires_at`.
+- Si `DATABASE_URL` est absent ou si la connexion échoue au démarrage : repli automatique sur les fichiers JSON locaux (comportement historique inchangé, pour le développement).
+- Le secret de session ne dépend plus d'un fichier en production : définir `NACI_AUTH_SECRET` (Render le génère/persiste dans les variables d’environnement).
+
+Migration des données locales existantes (les JSON ne sont pas dans Git : la migration se lance depuis le poste où ils se trouvent) :
+
+```bash
+DATABASE_URL="postgresql://..." npm run db:migrate:dry   # comptage sans écriture
+DATABASE_URL="postgresql://..." npm run db:migrate       # import users/paris/budgets/subscriptions
+```
+
+`render.yaml` décrit le service Render (`arena/06f5371b-naci`, `npm install` → `npm start`) avec les variables secrètes en `sync: false` à remplir dans le tableau de bord : `DATABASE_URL`, `NACI_AUTH_SECRET`, `NACI_ADMIN_PHONES`, `CRON_SECRET`, et `NACI_ALLOW_DEMO_PREMIUM=false` tant que le paiement réel n’est pas branché.
+
+Vérifications effectuées dans le sandbox (sans vos identifiants Neon, qui ne doivent jamais transiter par le chat) : syntaxe serveur + script OK ; repli JSON testé en réel (login existant, inscription d'un numéro temporaire, pari créé, remise en gratuit/nettoyage ensuite) ; `npm run db:migrate:dry` compte bien 2 utilisateurs / 1 pari sur les JSON locaux au moment du test. La connexion Neon réelle reste à valider avec la `DATABASE_URL` définie dans Render. Limite assumée : les JSON du moteur restent éphémères sur un hébergeur sans disque persistant (les données SaaS Neon, elles, persistent).

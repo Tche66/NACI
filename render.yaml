@@ -1,0 +1,26 @@
+# Blueprint Render pour NACI (SaaS hybride)
+# - Le serveur Node tourne sur Render.
+# - Utilisateurs / paris / budgets / abonnements vivent dans Neon (PostgreSQL) via DATABASE_URL.
+# - Le moteur de prediction reste en fichiers JSON dans le depot.
+# Ne jamais mettre de secret en clair dans ce fichier : utiliser sync: false
+# et remplir les valeurs dans le tableau de bord Render.
+services:
+  - type: web
+    name: naci
+    runtime: node
+    branch: arena/06f5371b-naci
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: NACI_AUTH_SECRET
+        sync: false
+      - key: NACI_ADMIN_PHONES
+        sync: false
+      - key: NACI_ALLOW_DEMO_PREMIUM
+        value: "false"
+      - key: CRON_SECRET
+        sync: false
