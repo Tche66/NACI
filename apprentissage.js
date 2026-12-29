@@ -541,16 +541,39 @@ function fusionRanking10(botScores, nnScores, lstmScores, weights) {
   });
   return { ranked, weightsUsed: used };
 }
+// Tickets construits depuis les 10 numeros classes (objectif: au moins
+// un ticket avec >=3 bons numeros). Roue "core": les meilleurs numeros sont
+// communs a tous les tickets, les autres tournent. Valide en walk-forward
+// (amelioration15/16, 15 701 tirages): la roue core3 multiplie x2,5 la
+// probabilite d'au moins un ticket >=3 vs un ticket unique (gagnants:
+// 0,27% vs 0,11%; gagnants ∪ machine: 2,11% vs 0,81%), pour 3x le cout.
+function buildTicketWheels(rankedNums) {
+  const n = rankedNums;
+  const sortAsc = (t) => [...t].sort((a, b) => a - b);
+  return {
+    tickets2: [sortAsc(n.slice(0, 5)), sortAsc(n.slice(5, 10))],
+    tickets3: [
+      sortAsc([n[0], n[1], n[2], n[3], n[4]]),
+      sortAsc([n[0], n[1], n[2], n[5], n[6]]),
+      sortAsc([n[0], n[1], n[2], n[7], n[8]]),
+    ],
+    tickets6: [n[4], n[5], n[6], n[7], n[8], n[9]].map(x => sortAsc([n[0], n[1], n[2], n[3], x])),
+  };
+}
 function predictFusion10(draws, typeFilter, nnScores, lstmScores, weights) {
   if (!draws || draws.length < 500) return null;
   const st = buildStatisticalState(draws);
   const botScores = statisticalScoresFromState(st, typeFilter);
   const { ranked, weightsUsed } = fusionRanking10(botScores, nnScores, lstmScores, weights);
   const nums = ranked.map(r => r.num);
+  const wheels = buildTicketWheels(nums);
   return {
     nums, // ordre de classement: meilleur d'abord (Mon Jeu prend les pick premiers)
     numsSorted: [...nums].sort((a, b) => a - b),
     ranked,
+    tickets2: wheels.tickets2,
+    tickets3: wheels.tickets3,
+    tickets6: wheels.tickets6,
     weightsUsed,
     mode: (typeFilter && isDigitalType(typeFilter)) ? "POOL_DIGITAL" : "GLOBAL",
     model: "FUSION10_v1",
@@ -655,7 +678,7 @@ module.exports = {
   loadLearnState, saveLearnState, getWeightsForType,
   computeCriteriaTops, convergenceScore, backtestScore,
   walkForwardLearn, predictConvergence, learnAndAdapt,
-  statisticalRanked, walkForwardTop5, predictFusion10, fusionRanking10, FUSION10_WEIGHTS,
+  statisticalRanked, walkForwardTop5, predictFusion10, fusionRanking10, buildTicketWheels, FUSION10_WEIGHTS,
   isDigitalType, STATISTICAL_MODEL,
   newStatisticalState, updateStatisticalState, statisticalScoresFromState,
   DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType,

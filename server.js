@@ -631,6 +631,7 @@ function autoSavePredictions(db) {
       heure: t.heure,
       nums: conv.combos[0].nums,
       fusion10: fusion10 ? fusion10.numsSorted : null,
+      fusion10Tickets: fusion10 ? fusion10.tickets3 : null,
       allCombos: conv.combos.map(c => ({ nom: c.nom, nums: c.nums })),
       compared: false,
       savedAt: now.toISOString(),

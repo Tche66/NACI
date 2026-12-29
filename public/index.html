@@ -530,6 +530,17 @@ function loadJouer(jour){
         }
         h+='</div></div>';
       }
+      // Tickets pour viser 3 bons: roue core3 depuis les 10 fusionnes
+      if(showFusion10&&fusion10.tickets3){
+        h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-left:50px;margin-top:3px;font-size:9px;color:var(--text2)">';
+        h+='<span style="color:var(--cyan);font-weight:700">&#9733; Viser 3 bons — 3 tickets:</span>';
+        for(var tk=0;tk<fusion10.tickets3.length;tk++){
+          h+='<span style="display:inline-flex;gap:2px;align-items:center"><span style="color:var(--text2);font-weight:700">T'+(tk+1)+'</span>';
+          for(var tn=0;tn<fusion10.tickets3[tk].length;tn++) h+=Ns(fusion10.tickets3[tk][tn],'n-blu ns');
+          h+='</span>';
+        }
+        h+='</div>';
+      }
       // Remarque speciale
       if(remark){
         var rkCol=remark.indexOf('EVITER')>=0?'var(--red)':remark.indexOf('JACKPOT')>=0||remark.indexOf('MEILLEUR')>=0?'var(--yellow)':'var(--text2)';
@@ -836,6 +847,16 @@ function mjUpdatePreview(tirData){
       h+=N(pickNums[i],i<pari.pick?'n-grn':'n-miss');
     }
     h+='</div>';
+
+    // Roue vise-3-bons depuis les 10 fusionnes (3 tickets de 5)
+    if(src==='fusion10'&&t.fusion10&&t.fusion10.tickets3){
+      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">&#9733; <b style="color:var(--cyan)">Viser 3 bons</b> — joue ces 3 tickets (les 3 premiers numeros sont communs):</div>';
+      for(var tk2=0;tk2<t.fusion10.tickets3.length;tk2++){
+        h+='<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px"><span style="font-size:10px;font-weight:700;color:var(--cyan)">T'+(tk2+1)+'</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var tn2=0;tn2<t.fusion10.tickets3[tk2].length;tn2++) h+=Ns(t.fusion10.tickets3[tk2][tn2],'n-blu ns');
+        h+='</div></div>';
+      }
+    }
 
     // Gains possibles
     h+='<div style="font-size:11px;margin-bottom:6px;color:var(--text2)">Gains possibles avec <b style="color:var(--text)">'+fmtF(mise)+'</b> en <b style="color:var(--text)">'+pari.label+'</b> :</div>';

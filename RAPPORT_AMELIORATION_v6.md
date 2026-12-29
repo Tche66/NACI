@@ -99,3 +99,30 @@ Lecture :
 - `apprentissage.js` : `predictFusion10()` / `fusionRanking10()`, poids `FUSION10_WEIGHTS = {bot:.5, nn:.25, lstm:.25}`. Retourne les 10 numéros classés (meilleur d'abord), leur version triée, et le détail par numéro (score fusionné, rangs et sources BOT/NN/LSTM dans le top-10 de chaque source).
 - `server.js` : champ `fusion10` sur `/api/predictions/:jour` (global et par tirage) ; `/api/tirages-du-jour` expose `sources.fusion10` et un regroupement **`parHeure`** (une entrée par heure de jeu, 10 numéros, tous les jours y compris 01h/03h le week-end) ; la sauvegarde automatique stocke `fusion10` + un combo « FUSION 10 » (le champ `nums` historique reste le top-5 Bot pour la continuité des statistiques de suivi).
 - `public/index.html` : la page Jouer affiche **une seule ligne de 10 numéros par heure** (couleur selon les sources contributrices, masquage des lignes IA/LSTM séparées) et la carte héro « 10 numéros fusionnés » ; la page Mon Jeu propose « Fusion 10 » comme source par défaut (les modes de pari prennent les premiers numéros du classement fusionné).
+
+---
+
+## 7. Augmenter la probabilité d'au moins 3 bons numéros
+
+**Demande** : augmenter la probabilité que chaque prédiction obtienne au moins 3 bons numéros.
+
+**Point de départ mesuré** (`amelioration15_tail3_diag.js` + `amelioration16_tail3_tickets.js`, walk-forward Bot sur 15 701 tirages) :
+
+- La liste des 10 contient ≥3 gagnants dans **0,98 %** des tirages (hasard pour 10 numéros : 0,90 %) ; un ticket unique de 5 numéros fait ≥3 bons dans **0,11 %** des tirages (hasard : 0,08 %). C'est le plafond structurel : chaque tirage ne contient que 5 gagnants parmi 90.
+- En comptage « Double Chance » (gagnants ∪ machine, comme la résolution des paris DC de Mon Jeu), la liste de 10 atteint ≥3 bons dans **7,7 %** des tirages (Digital récent : 9,8 % ; hasard : 7,9 %) et un ticket de 5 dans 0,81 %.
+- **Aucune structure jointe exploitable** n'a été trouvée : les paires de numéros qui sortent ensemble ne persistent pas d'une période à l'autre (corrélation des résidus de co-occurrence ≈ 0,02–0,04), les statistiques du 10-set (doubles, terminaisons, parité, somme) sont conformes à un tirage pondéré par les marginales, et le partage gagnants/machine est proche du hasard (légèrement anti-concentré : à nombre de favoris fixé dans le 10-set, ils se répartissent un peu plus régulièrement entre gagnants et machine que le hasard). Les variantes de sélection testées (doubles forcés, terminaison 9 forcée) ne donnent que du bruit. Le top-10 par probabilité reste donc le bon choix pour la liste.
+
+**Levier retenu : la structure des tickets joués depuis les 10.** Au lieu d'un ticket unique (les 5 premiers), on joue une **roue** : les 3 meilleurs numéros sont communs aux 3 tickets, les 2 autres tournent par paires (rangs 4-5, 6-7, 8-9). Mesuré en walk-forward :
+
+| Structure (depuis le top-10) | Coût | P(≥3 gagnants sur un ticket) | P(≥3 en gagnants∪machine) |
+|---|---|---|---|
+| 1 ticket (top-5) | ×1 | 0,11 % | 0,81 % |
+| 2 tickets (top-5 / rangs 6-10) | ×2 | 0,19 % | 1,80 % |
+| **Roue core-3 (3 tickets)** | **×3** | **0,27 %** | **2,11 %** (Digital : 2,68 %) |
+| Roue core-4 (6 tickets) | ×6 | 0,38 % | 2,69 % (Digital : 3,35 %) |
+
+La roue core-3 multiplie donc la probabilité d'avoir au moins un ticket à 3 bons par **≈2,5** (à coût ×3 — le rendement par franc est comparable, la probabilité par heure jouée augmente). Même sens sur les listes fusionnées récentes (cache 1 860 tirages : ticket unique 0,63 % → roue 1,88 % en mode ∪). La version 6 tickets (core-4) est aussi exposée dans l'API pour les budgets plus larges.
+
+**Intégration** : `predictFusion10()` renvoie désormais `tickets2`, `tickets3` (roue core-3 recommandée) et `tickets6` (roue core-4), construits par `buildTicketWheels()`. La page Jouer affiche les 3 tickets sous chaque liste de 10 ; la page Mon Jeu (source Fusion 10) affiche la roue dans l'aperçu du pari ; la sauvegarde automatique stocke `fusion10Tickets`. La liste de 10 elle-même est inchangée (rendement de la section 6 préservé).
+
+**Attente honnête** : avec 5 gagnants sur 90, aucun système ne peut faire fréquemment « 3 bons » sur un ticket de 5 — la roue porte la probabilité par heure jouée de ~0,1 % à ~0,3 % en gagnants purs (~1 heure sur 370), et de ~0,8 % à ~2,1 % en comptage Double Chance gagnants∪machine (~1 heure sur 48). C'est le maximum que la structure mathématique autorise avec un biais de l'ordre de ×1,1–×1,25.
