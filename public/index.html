@@ -25,6 +25,20 @@
   .hero h1 .hl{color:var(--green)}
   .hero p{color:var(--text2);font-size:18px;max-width:680px;margin:0 auto 30px}
   .cta-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;text-align:left}
+  .hero-copy p{margin:0 0 30px}
+  .hero .cta-row{justify-content:flex-start}
+  .hero-visual{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--border);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .hero-visual img{width:100%;height:100%;min-height:320px;object-fit:cover;display:block}
+  .hero-chips{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:rgba(5,12,5,.78);border:1px solid rgba(34,197,94,.45);color:var(--text);padding:7px 11px;border-radius:999px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
+  .showcase{display:grid;grid-template-columns:.9fr 1.1fr;gap:36px;align-items:center}
+  .showcase-img{border-radius:22px;overflow:hidden;border:1px solid var(--border);box-shadow:0 24px 60px rgba(0,0,0,.4)}
+  .showcase-img img{width:100%;height:100%;object-fit:cover;display:block}
+  .showcase-list{list-style:none;margin-top:14px}
+  .showcase-list li{padding:10px 0;border-bottom:1px solid var(--border);color:var(--text2);font-size:15px}
+  .showcase-list li b{color:var(--text)}
+  @media(max-width:860px){.hero-grid,.showcase{grid-template-columns:1fr}.hero-visual img{min-height:240px}}
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:40px 0}
   .stat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center}
   .stat .n{font-size:28px;font-weight:800;color:var(--green)}
@@ -68,11 +82,22 @@
   </nav>
 
   <div class="hero">
-    <h1>Jouer aux <span class="hl">heures à fort potentiel</span>,<br>avec les numéros les plus prometteurs.</h1>
-    <p>NACI analyse 16&nbsp;000+ tirages du Loto Bonheur (LONACI) avec un moteur de prédiction validé en <b>walk-forward strict</b> — aucune donnée future, aucun chiffre inventé. Il vous indique les heures ★ à jouer et les meilleurs numéros, puis suit vos paris et votre budget.</p>
-    <div class="cta-row">
-      <a class="btn btn-primary" href="/login.html#register">Commencer gratuitement</a>
-      <a class="btn btn-ghost" href="#plans">Voir les plans</a>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <h1>Jouer aux <span class="hl">heures à fort potentiel</span>,<br>avec les numéros les plus prometteurs.</h1>
+        <p>NACI analyse 16&nbsp;000+ tirages du Loto Bonheur (LONACI) avec un moteur de prédiction validé en <b>walk-forward strict</b> — aucune donnée future, aucun chiffre inventé. Il vous indique les heures ★ à jouer et les meilleurs numéros, puis suit vos paris et votre budget.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/login.html#register">Commencer gratuitement</a>
+          <a class="btn btn-ghost" href="#plans">Voir les plans</a>
+        </div>
+      </div>
+      <figure class="hero-visual">
+        <img src="/images/hero-balls.jpg" alt="Boules de loterie vertes numérotées sur un fond sombre, ambiance premium" loading="eager">
+        <div class="hero-chips">
+          <span class="chip">★ Heures à jouer mesurées</span>
+          <span class="chip">Walk-forward strict</span>
+        </div>
+      </figure>
     </div>
   </div>
 
@@ -82,6 +107,26 @@
     <div class="stat"><div class="n">40</div><div class="l">types de tirages suivis chaque jour</div></div>
     <div class="stat"><div class="n">Walk-forward</div><div class="l">validation sans fuite de données futures</div></div>
   </div>
+
+  <section>
+    <div class="showcase">
+      <figure class="showcase-img">
+        <img src="/images/app-phone.jpg" alt="Aperçu illustratif d’un tableau de bord mobile NACI avec étoiles, courbe de performance et numéros" loading="lazy">
+      </figure>
+      <div>
+        <h2 style="text-align:left">Votre tableau de bord, dans votre poche</h2>
+        <p class="sub" style="text-align:left;margin:0">Illustration de l’écran d’analyse : les étoiles ★ signalent les heures dont la précision a été mesurée au-dessus du hasard.</p>
+        <ul class="showcase-list">
+          <li><b>Heures ★ du jour</b> — ne gardez que les tirages dont l’avantage est mesuré en walk-forward.</li>
+          <li><b>Mon Jeu</b> — votre budget quotidien, vos paris et votre bilan, privés et limités en plan gratuit.</li>
+          <li><b>Transparence</b> — le backtest automatique du moteur est affiché dans l’application, chiffres réels à l’appui.</li>
+        </ul>
+        <div class="cta-row" style="justify-content:flex-start;margin-top:20px">
+          <a class="btn btn-primary" href="/login.html#register">Créer mon compte gratuit</a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section>
     <h2>Ce que fait NACI</h2>

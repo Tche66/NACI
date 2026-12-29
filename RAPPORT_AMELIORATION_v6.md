@@ -383,3 +383,14 @@ Objectif : le gratuit doit rester utile pour découvrir le moteur, mais les fonc
 - La page publique et le README décrivent désormais précisément l'écart gratuit/premium (jours suivants, paris illimités, simulateur) pour que la valeur du Premium soit comprise avant même l'inscription.
 
 Vérifications sur le serveur de l'aperçu avec le compte gratuit de test (`+225 07 00 00 00 01`) : prédictions du jour → `200` ; prédictions de demain → `402` ; `/api/backtest-custom`, `/api/frequence`, `/api/learn-state` → `402` ; 5 paris créés OK, 6ᵉ refusé avec le message de limite ; après activation Premium (démo), les prédictions de demain repassent à `200`. Le compte de test a ensuite été repassé en gratuit et ses paris de test effacés.
+
+---
+
+## 20. Landing page enrichie en images
+
+La page publique (§17) gagne deux visuels générés dans la charte verte de NACI (~170 Ko chacun, servis depuis `public/images/`, `loading="lazy"` sur le second) :
+
+- **Héro** : composition de boules de loterie vertes numérotées en studio, intégrée en deux colonnes (texte + image) avec pastilles « ★ Heures à jouer mesurées » et « Walk-forward strict ». Sur mobile, la grille repasse en une colonne.
+- **Vitrine mobile** : smartphone montrant un tableau de bord d’analyse générique (étoiles ★, courbe, numéros) à côté des bénéfices concrets — heures ★, Mon Jeu borné en gratuit, transparence du backtest. Le visuel est présenté comme une illustration (`alt` explicite), pas comme une capture réelle de l’application.
+
+Aucun chiffre marketing nouveau : les visuels accompagnent les mesures déjà documentées (§11–§16, §19). Vérification : page et images servies en `200 image/jpeg` par le serveur de l’aperçu.
