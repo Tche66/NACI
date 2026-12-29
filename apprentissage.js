@@ -111,6 +111,29 @@ function ticketMatchCount(ticket, draw, isDC) {
   for (const n of ticket) { if (g.has(n)) hg++; else if (m.has(n)) hm++; }
   return isDC ? Math.max(hg, hm) : hg;
 }
+// Ordre chronologique vrai des tirages. db.draws est newest-first par date
+// mais ASCENDANT dans la journee: un simple reverse donnait 23h avant 7h
+// (99,8% d'inversions intra-journee mesurees, amelioration26) — fuite
+// mineure dans les rejeux walk-forward. On trie par (date, heure de jeu).
+function heureOfType(typeName) {
+  const m = (typeName || "").match(/(\d+)h/g);
+  return m ? parseInt(m[m.length - 1], 10) : 12;
+}
+function dateSortKey(s) {
+  const p = (s || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return p ? (+p[3]) * 10000 + (+p[2]) * 100 + (+p[1]) : 0;
+}
+function chronoOrder(draws) {
+  const idx = draws.map((_, i) => i);
+  idx.sort((a, b) => {
+    const ka = dateSortKey(draws[a].date), kb = dateSortKey(draws[b].date);
+    if (ka !== kb) return ka - kb;
+    const ha = heureOfType(draws[a].type), hb = heureOfType(draws[b].type);
+    if (ha !== hb) return ha - hb;
+    return b - a;
+  });
+  return idx;
+}
 function drawYear(d) {
   const p = (d.date || "").match(/(\d{4})/);
   return p ? parseInt(p[1], 10) : 0;
@@ -143,7 +166,7 @@ function updateStatisticalState(st, d) {
 }
 function buildStatisticalState(draws) {
   const st = newStatisticalState();
-  for (let i = draws.length - 1; i >= 0; i--) updateStatisticalState(st, draws[i]);
+  for (const i of chronoOrder(draws)) updateStatisticalState(st, draws[i]);
   return st;
 }
 function statisticalScoresFromState(st, typeFilter) {
@@ -456,10 +479,11 @@ function backtestScore(draws, weights, nTest) {
   nTest = nTest || 300;
   if (!draws || draws.length < 600) return 0;
   const st = newStatisticalState();
+  const order = chronoOrder(draws);
   let hits = 0, total = 0, processed = 0;
-  for (let i = draws.length - 1; i >= 0; i--) {
-    const target = draws[i];
-    if (i < nTest && processed >= 500 && target && Array.isArray(target.gagnants)) {
+  for (let p = 0; p < order.length; p++) {
+    const target = draws[order[p]];
+    if (p >= order.length - nTest && processed >= 500 && target && Array.isArray(target.gagnants)) {
       const top = top5SetFromScores(statisticalScoresFromState(st, target.type));
       for (const n of target.gagnants) { total++; if (top.has(n)) hits++; }
     }
@@ -474,13 +498,13 @@ function walkForwardTop5(draws) {
   const out = new Array(draws.length).fill(null);
   const st = newStatisticalState();
   let processed = 0;
-  for (let i = draws.length - 1; i >= 0; i--) {
-    if (processed >= 500 && draws[i] && Array.isArray(draws[i].gagnants)) {
-      const scores = statisticalScoresFromState(st, draws[i].type);
-      out[i] = [...Array(NUM_RANGE)].map((_, k) => k + 1)
+  for (const idx of chronoOrder(draws)) {
+    if (processed >= 500 && draws[idx] && Array.isArray(draws[idx].gagnants)) {
+      const scores = statisticalScoresFromState(st, draws[idx].type);
+      out[idx] = [...Array(NUM_RANGE)].map((_, k) => k + 1)
         .sort((a, b) => (scores[b] - scores[a]) || (a - b)).slice(0, 5);
     }
-    updateStatisticalState(st, draws[i]);
+    updateStatisticalState(st, draws[idx]);
     processed++;
   }
   return out;
@@ -503,8 +527,8 @@ function computeTypeProfiles(draws) {
   const st = newStatisticalState();
   const types = {};
   let gN = 0, gH5 = 0, gH10 = 0, processed = 0;
-  for (let i = draws.length - 1; i >= 0; i--) {
-    const d = draws[i];
+  for (const idx of chronoOrder(draws)) {
+    const d = draws[idx];
     if (processed >= 500 && d && Array.isArray(d.gagnants)) {
       const scores = statisticalScoresFromState(st, d.type);
       const order = [...Array(NUM_RANGE)].map((_, k) => k + 1).sort((a, b) => (scores[b] - scores[a]) || (a - b));
@@ -749,7 +773,7 @@ module.exports = {
   computeCriteriaTops, convergenceScore, backtestScore,
   walkForwardLearn, predictConvergence, learnAndAdapt,
   statisticalRanked, walkForwardTop5, predictFusion10, fusionRanking10, buildTicketWheels, FUSION10_WEIGHTS,
-  computeTypeProfiles, ticketMatchCount, feedsDigitalPool,
+  computeTypeProfiles, ticketMatchCount, feedsDigitalPool, chronoOrder,
   isDigitalType, STATISTICAL_MODEL,
   newStatisticalState, updateStatisticalState, statisticalScoresFromState,
   DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType,

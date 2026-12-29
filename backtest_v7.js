@@ -45,9 +45,10 @@ function add(sub, r) {
   a.gainCh5 += r.gainCh5; a.gainCh5dc += r.gainCh5dc; a.gainWheelDC += r.gainWheel;
 }
 
+const order = app.chronoOrder(db.draws); // vrai ordre chronologique (date+heure)
 let processed = 0;
 for (let i = 0; i < N; i++) {
-  const d = chrono[i];
+  const d = db.draws[order[i]];
   const est = estFor(d.type); // avant observation de d (causal)
   if (processed >= 500 && Array.isArray(d.gagnants)) {
     const scores = app.statisticalScoresFromState(st, d.type);
