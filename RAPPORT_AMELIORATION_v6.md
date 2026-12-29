@@ -195,3 +195,33 @@ Le NN honnête est **au niveau du hasard** (Digital : ×1,020@10 ; probabilités
 ### 9.3 Pourquoi pas un NN « pool » ?
 
 Les features actuelles du NN sont par type (tops de critères), alors que le signal validé est la fréquence du pool Digital — un NN entraîné sur les fréquences du pool ne pourrait au mieux que reproduire le Bot, qui les exploite déjà directement avec des poids validés. Gain espéré ≈ 0, risque de surapprentissage élevé : écarté.
+
+---
+
+## 10. Campagne ×1,30 — chaque levier restant testé (expériences 21–23)
+
+Objectif fixé : **30 % au-dessus du hasard** (7,22 %/numéro), contre ×1,252 mesuré sur le segment fort (Digital, précision@5, fold C). Règle inchangée : un levier n'est adopté que s'il bat la base v7 sur les folds B **et** C en walk-forward strict.
+
+### 10.1 Expérience 21 — six features ajoutées au score v7
+
+Écart depuis dernière apparition dans le pool, fréquence du type exact (rétrecie), présence plus tôt le même jour, terminaisons et collections du pool, transitions depuis le tirage pool précédent — chacune en parts normalisées, poids λ ∈ {0,05…0,35}. **Aucune ne bat la base sur B+C** (base : 6,90 % ×1,242). Le gap et today dégradent nettement ; typePool gagne en B (6,88 %) mais perd en C (6,87 % vs 6,96 %) ; term/diz/trans sont neutres à négatifs. Le score v7 contient déjà toute l'information exploitable de ces variables.
+
+### 10.2 Expériences 22/22b — modèles appris (régression logistique)
+
+Les poids des tiers sont choisis à la main : un modèle appris pourrait-il faire mieux ? Test honnête : entraînement SGD sur folds A+B (ou fenêtre récente de 5 000 tirages pour 22b), features = composantes séparées gagnants/machine + extras (gap, type, jour de semaine, terminaisons…), évaluation aveugle sur fold C Digital. Résultat : **LR ×1,049@5 (22) et ×0,877@5 (22b)** — les poids appris sur des fréquences colinéaires sur-apprennent le régime d'entraînement et s'effondrent hors régime, là où les tiers fixes + decay s'adaptent en continu. Les fusions LR/Bot n'égalent jamais le Bot seul en @5. **Piste fermée définitivement.**
+
+### 10.3 Expérience 23 — courbe précision@k et features résiduelles
+
+Précision par position du classement (Bot v7, Digital) : les slots individuels dépassent parfois ×1,30 en fold C (k=2 : ×1,303 ; k=5 : ×1,412) mais pas de façon stable d'un fold à l'autre (k=1 : ×1,244 en B, ×1,173 en C ; k=10 : ×0,934 en C) — erreur-type ≈ ±0,08× par slot : c'est du bruit, pas une zone ×1,30. Features résiduelles : pool du même jour de semaine (λ=0,1) seul candidat non-négatif (+0,03–0,04 pt sur B et C), mais le **test apparié** (expérience 23b) donne +9 coups sur 4 810 tirages, z de McNemar = 0,57 : **non significatif, rejeté**. Récence courte (hl=50) et « hot30 » dégradent.
+
+### 10.4 Où en est le ×1,30 — honnêtement
+
+| Segment mesuré (walk-forward) | Précision | × vs hasard |
+|---|---|---|
+| Digital précision@5, fold C | 6,96 % | **×1,252** |
+| Digital précision@5, B+C | 6,90 % | ×1,242 |
+| Digital précision@10, fold C | 6,66 % | ×1,198 |
+| Ensemble (10 numéros/heure), fold C | 6,16 % | ×1,109 |
+| Heures ★ sélectionnées (précision@10 jouée) | ~6,5 % | ×1,18 |
+
+Le ×1,30 n'est **pas atteint** de façon robuste, et ce n'est pas un manque d'essais : 24 configurations de features, deux modèles appris, trois grilles de paramètres et la sélection d'heures ont tous été mesurés — le maximum stable est ×1,25 sur le top-5 Digital récent. Mathématiquement, ×1,30 exige une intensité de biais que les 16 201 tirages ne contiennent pas (le biais Digital 2024+ mesuré plafonne l'espérance du top-5 autour de ×1,24–1,25 ; le non-Digital est statistiquement au hasard, donc un ×1,30 global demanderait un ×1,7 sur Digital). Forcer ×1,30 en-sample est facile — les modèles appris le font (×0,88–1,05 en aveugle) — mais c'est exactement le piège que le walk-forward sert à éviter. Ce qui peut rapprocher du ×1,30 à l'avenir : l'accumulation de tirages si le biais persiste ou se renforce (les profils horaires se resserrent avec le temps), pas un algorithme supplémentaire sur les mêmes données. Le programme reste donc en v7, avec le meilleur avantage validé que la base autorise.
