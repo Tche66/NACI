@@ -5,7 +5,7 @@ const https = require("https");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
-const { learnAndAdapt, loadLearnState, predictConvergence, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore } = require("./apprentissage");
+const { learnAndAdapt, loadLearnState, predictConvergence, predictFusion10, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore } = require("./apprentissage");
 const { NeuralNet, trainNeural, predictNeural, MODEL_PATH } = require("./neural");
 const { LSTMNet, trainLSTM, predictLSTM, LSTM_MODEL_PATH } = require("./lstm");
 
@@ -611,20 +611,26 @@ function autoSavePredictions(db) {
       conv.combos.push({ nom: "NEURAL", nums: nnScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b), confiance: "IA", isNeural: true });
     }
     // Ajouter combo LSTM (3eme source)
+    let lstmScores = null;
     if (lstmNet) {
       try {
-        const lstmScores = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
+        lstmScores = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
         if (lstmScores) {
           conv.combos.push({ nom: "LSTM", nums: lstmScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b), confiance: "LSTM", isLSTM: true });
         }
       } catch (e) {}
     }
+    // Fusion 10 numeros par heure (Bot + NN + LSTM confondus)
+    let fusion10 = null;
+    try { fusion10 = predictFusion10(db.draws, t.nom, nnScores, lstmScores); } catch (e) {}
+    if (fusion10) conv.combos.push({ nom: "FUSION 10", nums: fusion10.numsSorted, confiance: "FUSION10", isFusion10: true });
 
     history.predictions.push({
       date: todayStr,
       tirage: t.nom,
       heure: t.heure,
       nums: conv.combos[0].nums,
+      fusion10: fusion10 ? fusion10.numsSorted : null,
       allCombos: conv.combos.map(c => ({ nom: c.nom, nums: c.nums })),
       compared: false,
       savedAt: now.toISOString(),
@@ -840,15 +846,18 @@ app.get("/api/predictions/:jour", (req, res) => {
     globalConv.combos.push({ nom: "NEURAL", nums: nnNums, confiance: "IA", detail: nnDetail, isNeural: true });
   }
   // Ajouter combo LSTM global
+  let globalLSTMScores = null;
   if (lstmNet && globalConv && globalConv.combos) {
     try {
-      const globalLSTM = predictLSTM(lstmNet, db.draws, null, jour, todayDraws);
-      if (globalLSTM) {
-        const lstmNums = globalLSTM.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
+      globalLSTMScores = predictLSTM(lstmNet, db.draws, null, jour, todayDraws);
+      if (globalLSTMScores) {
+        const lstmNums = globalLSTMScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
         globalConv.combos.push({ nom: "LSTM", nums: lstmNums, confiance: "LSTM", isLSTM: true });
       }
     } catch (e) {}
   }
+  // Fusion 10 numeros (Bot + NN + LSTM confondus)
+  if (globalConv) { try { globalConv.fusion10 = predictFusion10(db.draws, null, globalNN, globalLSTMScores); } catch (e) {} }
 
   // Predictions classiques en backup
   const history = loadHistory();
@@ -875,9 +884,10 @@ app.get("/api/predictions/:jour", (req, res) => {
     }
 
     // Ajouter combo LSTM (3eme source)
+    let lstmScores = null;
     if (lstmNet && pred && pred.combos) {
       try {
-        const lstmScores = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
+        lstmScores = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
         if (lstmScores) {
           const lstmNums = lstmScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
           pred.combos.push({ nom: "LSTM", nums: lstmNums, confiance: "LSTM", isLSTM: true });
@@ -885,9 +895,14 @@ app.get("/api/predictions/:jour", (req, res) => {
       } catch (e) {}
     }
 
+    // Fusion 10 numeros par heure (Bot + NN + LSTM confondus)
+    let fusion10 = null;
+    if (pred) { try { fusion10 = predictFusion10(db.draws, t.nom, nnScores, lstmScores); pred.fusion10 = fusion10; } catch (e) {} }
+
     parTirage.push({
       tirage: t.nom, heure: t.heure, type: t.type,
       prediction: pred,
+      fusion10,
       paire: pair ? { p1: pair.paire1, p2: pair.paire2 } : null,
     });
   }
@@ -1642,6 +1657,7 @@ app.get("/api/tirages-du-jour", (req, res) => {
   const result = [];
   for (const t of tiragesInfo) {
     let botNums = [], nnNums = [], lstmNums = [];
+    let nnScores = null, lstmScores = null;
     const conv = predictConvergence(db.draws, t.nom, jour, todayDraws, null);
     if (conv && conv.combos) {
       const sc = conv.combos.find(c => c.isSuper || c.confiance === "MAXIMALE");
@@ -1649,14 +1665,14 @@ app.get("/api/tirages-du-jour", (req, res) => {
     }
     if (neuralNet) {
       try {
-        const nn = predictNeural(neuralNet, db.draws, t.nom, jour, todayDraws);
-        if (nn) nnNums = nn.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
+        nnScores = predictNeural(neuralNet, db.draws, t.nom, jour, todayDraws);
+        if (nnScores) nnNums = nnScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
       } catch (e) {}
     }
     if (lstmNet) {
       try {
-        const ls = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
-        if (ls) lstmNums = ls.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
+        lstmScores = predictLSTM(lstmNet, db.draws, t.nom, jour, todayDraws);
+        if (lstmScores) lstmNums = lstmScores.slice(0, 5).map(s => s.num).sort((a, b) => a - b);
       } catch (e) {}
     }
     // Consensus = numeros presents dans 2+ sources
@@ -1666,12 +1682,24 @@ app.get("/api/tirages-du-jour", (req, res) => {
     for (const n of lstmNums) voteMap[n] = (voteMap[n] || 0) + 1;
     const consensusNums = Object.entries(voteMap).filter(([, v]) => v >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n]) => parseInt(n)).sort((a, b) => a - b);
 
+    const fusion10 = predictFusion10(db.draws, t.nom, nnScores, lstmScores);
     result.push({
       nom: t.nom, heure: t.heure, type: t.type,
-      sources: { bot: botNums, nn: nnNums, lstm: lstmNums, consensus: consensusNums },
+      sources: { bot: botNums, nn: nnNums, lstm: lstmNums, consensus: consensusNums, fusion10: fusion10 ? fusion10.nums : [], fusion10Sorted: fusion10 ? fusion10.numsSorted : [] },
+      fusion10,
     });
   }
-  res.json({ jour, tirages: result });
+  // Regroupement par heure de jeu: 10 numeros par heure, tous confondus
+  const parHeure = [];
+  const parHeureIdx = {};
+  for (const r of result) {
+    if (!parHeureIdx[r.heure]) {
+      parHeureIdx[r.heure] = { heure: r.heure, tirages: [], nums: r.sources.fusion10, fusion10: r.fusion10 };
+      parHeure.push(parHeureIdx[r.heure]);
+    }
+    parHeureIdx[r.heure].tirages.push(r.nom);
+  }
+  res.json({ jour, tirages: result, parHeure });
 });
 
 if (IS_VERCEL) {

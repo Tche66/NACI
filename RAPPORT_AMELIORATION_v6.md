@@ -72,3 +72,30 @@ console.log((ap.backtestScore(db.draws,null,5401)*100).toFixed(2)+'%')"   # -> 6
 Fichiers d'expérimentation : `amelioration.js` … `amelioration13.js`, `amelioration8_diag.js`, `amelioration9_diag.js` (diagnostics). `amelioration2.js` et `amelioration5.js` documentent les deux pièges de fuite/sélection décrits plus haut.
 
 Changements code : `apprentissage.js` (moteur statistique v6, `predictConvergence`/`backtestScore`/`learnAndAdapt` réécrits ; les anciens critères restent exportés pour les endpoints d'analyse) et `server.js` (endpoint `/api/backtest-custom` aligné sur le même moteur).
+
+---
+
+## 6. Fusion 10 numéros par heure (Bot + NN + LSTM confondus)
+
+**Demande** : garder le même rendement, mais avec seulement **10 numéros proposés par heure de jeu**, toutes sources confondues (Bot, IA/NN, LSTM), au lieu de trois top-5 séparés.
+
+**Mesure** (`amelioration14_fusion10.js`, walk-forward sur les 1 860 tirages du 01/07/2026 au 29/12/2026 — scores Bot incrementaux sur le passé seul, NN/LSTM prédits sur le passé seul avec les modèles actuels) :
+
+| Stratégie | Nb numéros | Précision / numéro proposé | Couverture des gagnants |
+|---|---|---|---|
+| Bot top-5 (ancien SUPER) | 5 | 6,28 % ×1,130 | 6,28 % |
+| Bot top-10 | 10 | 6,06 % ×1,092 | 12,13 % |
+| Union Bot5+NN5+LSTM5 (ancienne offre) | ~13,9 distincts | 5,88 % ×1,058 | 16,33 % |
+| **Fusion 10 probabiliste 50/25/25** | **10** | **6,11 % ×1,100** | **12,23 %** |
+
+Lecture :
+
+- La précision par numéro proposé est le « rendement » : passer de 5 à 10 numéros dilue forcément un peu (les rangs 6–10 sont plus faibles), mais la fusion probabiliste **reste à ×1,10** et fait **mieux que l'ancienne union des trois top-5** (×1,058 pour ~13,9 numéros affichés). On propose donc moins de numéros avec un meilleur rendement par numéro.
+- **Choix de fusion** : probabilités normalisées (chaque source convertie en parts sommant à 1), poids **Bot 50 % / NN 25 % / LSTM 25 %** (renormalisés si une source est indisponible). Les probabilités NN/LSTM mesurées sont quasi plates (NN 0,340–0,352 ; LSTM 0,375–0,415, contre Bot 0,0089–0,0142 en parts) : elles ne départagent que les numéros proches, le Bot pilote le classement — c'est ce qui préserve le rendement. La fusion par rangs testée s'effondre (×1,05–×1,09) car elle amplifierait le bruit de classement NN/LSTM : rejetée.
+- Réserve d'honnêteté : les modèles NN/LSTM actuels ont été entraînés sur les tirages les plus récents (inclus dans cette fenêtre de test), donc leurs chiffres historiques isolés (NN ×1,057) sont optimistes ; le LSTM est au hasard (×1,008) malgré cela. La fusion étant dominée par le Bot validé, le risque est limité, et les prédictions fusionnées sont désormais sauvegardées (`fusion10` dans l'historique) pour un suivi réellement prospectif.
+
+**Intégration** :
+
+- `apprentissage.js` : `predictFusion10()` / `fusionRanking10()`, poids `FUSION10_WEIGHTS = {bot:.5, nn:.25, lstm:.25}`. Retourne les 10 numéros classés (meilleur d'abord), leur version triée, et le détail par numéro (score fusionné, rangs et sources BOT/NN/LSTM dans le top-10 de chaque source).
+- `server.js` : champ `fusion10` sur `/api/predictions/:jour` (global et par tirage) ; `/api/tirages-du-jour` expose `sources.fusion10` et un regroupement **`parHeure`** (une entrée par heure de jeu, 10 numéros, tous les jours y compris 01h/03h le week-end) ; la sauvegarde automatique stocke `fusion10` + un combo « FUSION 10 » (le champ `nums` historique reste le top-5 Bot pour la continuité des statistiques de suivi).
+- `public/index.html` : la page Jouer affiche **une seule ligne de 10 numéros par heure** (couleur selon les sources contributrices, masquage des lignes IA/LSTM séparées) et la carte héro « 10 numéros fusionnés » ; la page Mon Jeu propose « Fusion 10 » comme source par défaut (les modes de pari prennent les premiers numéros du classement fusionné).

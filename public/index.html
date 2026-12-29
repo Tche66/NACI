@@ -358,26 +358,31 @@ function loadJouer(jour){
         if(data.global.combos[ci].isLSTM||data.global.combos[ci].confiance==='LSTM') lstmGC=data.global.combos[ci];
       }
       var lNums=lstmGC?lstmGC.nums:[];
+      var fusionG=data.global.fusion10||null;
+      var heroNums=(fusionG&&fusionG.nums&&fusionG.nums.length===10)?fusionG.nums:superC.nums;
+      var fDetG={};
+      if(fusionG&&fusionG.ranked) for(var fi=0;fi<fusionG.ranked.length;fi++) fDetG[fusionG.ranked[fi].num]=fusionG.ranked[fi];
 
       h+='<div class="card hero-combo">';
-      h+='<div class="label">&#127919; A jouer — Combo Fusion</div>';
-      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">Les 5 meilleurs numeros (Bot + IA + LSTM)</div>';
+      h+='<div class="label">&#127919; A jouer — 10 numeros fusionnes par heure</div>';
+      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">Une seule liste de 10 numeros, Bot + IA + LSTM confondus (par heure de jeu)</div>';
       h+='<div class="nums" style="gap:10px;margin:12px 0">';
-      for(var i=0;i<superC.nums.length;i++){
-        var n=superC.nums[i];
-        var srcCount=0;
-        if(cNums.indexOf(n)>=0)srcCount++;
-        if(nNums.indexOf(n)>=0)srcCount++;
-        if(lNums.indexOf(n)>=0)srcCount++;
-        h+=N(n,srcCount>=2?'n-hit':lNums.indexOf(n)>=0?'n-ora':nNums.indexOf(n)>=0?'n-pur':'n-grn');
+      for(var i=0;i<heroNums.length;i++){
+        var n=heroNums[i];
+        var fdG=fDetG[n];
+        var srcCount=fdG&&fdG.sources?fdG.sources.length:0;
+        if(!fdG){ if(cNums.indexOf(n)>=0)srcCount++; if(nNums.indexOf(n)>=0)srcCount++; if(lNums.indexOf(n)>=0)srcCount++; }
+        h+=N(n,srcCount>=2?'n-hit':(fdG&&fdG.sources&&fdG.sources.indexOf('LSTM')>=0)?'n-ora':(fdG&&fdG.sources&&fdG.sources.indexOf('NN')>=0)?'n-pur':lNums.indexOf(n)>=0?'n-ora':nNums.indexOf(n)>=0?'n-pur':'n-grn');
       }
       h+='</div>';
-      h+='<div class="meta">Somme: '+superC.nums.reduce(function(a,b){return a+b},0)+' &middot; '+JOURS[jour]+'</div>';
+      h+='<div class="meta">Somme: '+heroNums.reduce(function(a,b){return a+b},0)+' &middot; '+JOURS[jour]+'</div>';
       // Compter les votes
       var voteNums=[];
-      for(var i=0;i<superC.nums.length;i++){
-        var n=superC.nums[i];var vc=0;
-        if(cNums.indexOf(n)>=0)vc++;if(nNums.indexOf(n)>=0)vc++;if(lNums.indexOf(n)>=0)vc++;
+      for(var i=0;i<heroNums.length;i++){
+        var n=heroNums[i];var vc=0;
+        var fdV=fDetG[n];
+        if(fdV&&fdV.sources) vc=fdV.sources.length;
+        else { if(cNums.indexOf(n)>=0)vc++;if(nNums.indexOf(n)>=0)vc++;if(lNums.indexOf(n)>=0)vc++; }
         if(vc>=2)voteNums.push(n);
       }
       if(voteNums.length>0){
@@ -414,7 +419,7 @@ function loadJouer(jour){
       h+='<div style="flex:1;min-width:140px;text-align:center">';
       h+='<div style="font-size:10px;color:var(--cyan);font-weight:700;margin-bottom:4px">FUSION</div>';
       h+='<div class="nums" style="gap:4px;justify-content:center">';
-      for(var i=0;i<superC.nums.length;i++) h+=Ns(superC.nums[i],'n-grn ns');
+      for(var i=0;i<heroNums.length;i++) h+=Ns(heroNums[i],'n-grn ns');
       h+='</div></div>';
       h+='</div>';
       // Conseil Double Chance
@@ -440,7 +445,7 @@ function loadJouer(jour){
 
     // TIRAGES DU JOUR
     h+='<div class="card"><div class="card-title">Tirages du '+JOURS[jour]+'</div>';
-    h+='<div class="card-sub"><span style="color:var(--green)">&#9679;</span> Bot &nbsp; <span style="color:var(--purple)">&#9679;</span> IA &nbsp; <span style="color:var(--orange)">&#9679;</span> LSTM &nbsp; <span style="color:var(--cyan)">&#9679;</span> Vote &nbsp; <span style="color:var(--text2)">&#9679;</span> 5e choix</div>';
+    h+='<div class="card-sub">10 numeros par heure, Bot + IA + LSTM confondus &nbsp; <span style="color:var(--green)">&#9679;</span> Bot &nbsp; <span style="color:var(--purple)">&#9679;</span> IA &nbsp; <span style="color:var(--orange)">&#9679;</span> LSTM &nbsp; <span style="color:var(--cyan)">&#9679;</span> present dans 2+ sources</div>';
     for(var i=0;i<data.parTirage.length;i++){
       var t=data.parTirage[i];
       if(!t.prediction)continue;
@@ -457,6 +462,10 @@ function loadJouer(jour){
       var nnNums=nnC?nnC.nums:[];
       var lstmNums=lstmC?lstmC.nums:[];
       var botNums=mainC.nums;
+      var fusion10=t.fusion10||t.prediction.fusion10||null;
+      var fByNum={};
+      if(fusion10&&fusion10.ranked) for(var fi=0;fi<fusion10.ranked.length;fi++) fByNum[fusion10.ranked[fi].num]=fusion10.ranked[fi];
+      var showFusion10=!!(fusion10&&fusion10.nums&&fusion10.nums.length===10);
       function countVotes(n){var v=0;if(botNums.indexOf(n)>=0)v++;if(nnNums.indexOf(n)>=0)v++;if(lstmNums.indexOf(n)>=0)v++;return v}
       var totalVotes=0;
       for(var v=0;v<botNums.length;v++){if(countVotes(botNums[v])>=2)totalVotes++}
@@ -467,6 +476,7 @@ function loadJouer(jour){
       for(var xx=0;xx<it3.length;xx++)t3c[it3[xx]]=(t3c[it3[xx]]||0)+1;
       for(var xx=0;xx<lt3.length;xx++)t3c[lt3[xx]]=(t3c[lt3[xx]]||0)+1;
       var hasConsensus=false;for(var kk in t3c){if(t3c[kk]>=2){hasConsensus=true;break}}
+      if(showFusion10){totalVotes=0;for(var fk=0;fk<fusion10.ranked.length;fk++){if(fusion10.ranked[fk].sources&&fusion10.ranked[fk].sources.length>=2)totalVotes++}hasConsensus=totalVotes>0;}
       var consensusCol=hasConsensus?'var(--cyan)':isEviter?'var(--red)':'var(--border)';
       if(hasConsensus&&!isEviter) borderCol='var(--cyan)';
       h+='<div style="padding:8px 0;border-bottom:1px solid var(--border);border-left:3px solid '+borderCol+';padding-left:8px;margin-bottom:2px;border-radius:2px">';
@@ -475,10 +485,19 @@ function loadJouer(jour){
       h+='<span class="trow-time">'+t.heure+'</span>';
       h+='<span class="trow-name"'+(isTop?' style="color:var(--green)"':'')+(isEviter?' style="color:var(--red)"':'')+'>'+t.tirage+'</span>';
       h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
-      for(var k=0;k<botNums.length;k++){
-        var nv=countVotes(botNums[k]);
-        var cls=nv>=2?'n-hit':(k<4?(sc?'n-grn':'n-blu'):'n-miss');
-        h+=Ns(botNums[k],cls+' ns');
+      if(showFusion10){
+        for(var k=0;k<fusion10.nums.length;k++){
+          var fd=fByNum[fusion10.nums[k]]||{sources:[]};
+          var fsrc=fd.sources||[];
+          var cls=fsrc.length>=2?'n-hit':(fsrc.indexOf('LSTM')>=0?'n-ora':fsrc.indexOf('NN')>=0?'n-pur':'n-grn');
+          h+=Ns(fusion10.nums[k],cls+' ns');
+        }
+      } else {
+        for(var k=0;k<botNums.length;k++){
+          var nv=countVotes(botNums[k]);
+          var cls=nv>=2?'n-hit':(k<4?(sc?'n-grn':'n-blu'):'n-miss');
+          h+=Ns(botNums[k],cls+' ns');
+        }
       }
       h+='</div>';
       if(totalVotes>0) h+='<span style="font-size:8px;color:var(--cyan);font-weight:700;margin-left:4px">'+totalVotes+'&#9733;</span>';
@@ -487,8 +506,8 @@ function loadJouer(jour){
       if(isTop) h+='<span style="font-size:8px;color:var(--green);font-weight:700;margin-left:4px">TOP</span>';
       if(isEviter) h+='<span style="font-size:8px;color:var(--red);font-weight:700;margin-left:4px">EVITER</span>';
       h+='</div>';
-      // Ligne IA Neural
-      if(nnC){
+      // Ligne IA Neural (masquee si Fusion 10 affichee)
+      if(!showFusion10&&nnC){
         h+='<div class="trow" style="border:none;padding:2px 0;padding-left:50px">';
         h+='<span style="font-size:9px;color:var(--purple);font-weight:700;min-width:110px">IA</span>';
         h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
@@ -499,8 +518,8 @@ function loadJouer(jour){
         }
         h+='</div></div>';
       }
-      // Ligne LSTM
-      if(lstmC){
+      // Ligne LSTM (masquee si Fusion 10 affichee)
+      if(!showFusion10&&lstmC){
         h+='<div class="trow" style="border:none;padding:2px 0;padding-left:50px">';
         h+='<span style="font-size:9px;color:var(--orange);font-weight:700;min-width:110px">LSTM</span>';
         h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
@@ -551,7 +570,7 @@ function savePredictions(jour){
   var preds=[];
   for(var i=0;i<window._lastPredData.parTirage.length;i++){
     var t=window._lastPredData.parTirage[i];
-    if(t.prediction)preds.push({date:ds,tirage:t.tirage,heure:t.heure,nums:t.prediction.combos[0].nums});
+    if(t.prediction)preds.push({date:ds,tirage:t.tirage,heure:t.heure,nums:t.prediction.combos[0].nums,fusion10:t.fusion10?t.fusion10.numsSorted:(t.prediction.fusion10?t.prediction.fusion10.numsSorted:null)});
   }
   fetch('/api/save-predictions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({predictions:preds})}).then(function(r){return r.json()}).then(function(r){
     if(r.success) showToast(r.saved+' predictions sauvegardees');
@@ -559,7 +578,7 @@ function savePredictions(jour){
 }
 
 // ═══ PAGE: MON JEU ═══
-var monJeuState={selectedTirage:null,selectedSource:'lstm',selectedMode:'ch4dc',mise:100};
+var monJeuState={selectedTirage:null,selectedSource:'fusion10',selectedMode:'ch4dc',mise:100};
 
 function loadMonJeu(){
   var el=document.getElementById('monjeuContent');
@@ -609,7 +628,7 @@ function loadMonJeu(){
     h+='<div style="margin-bottom:12px">';
     h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">2. SOURCE</div>';
     h+='<div style="display:flex;gap:4px;flex-wrap:wrap" id="mjSources">';
-    var sources=[{k:'bot',l:'Bot',c:'var(--green)'},{k:'nn',l:'IA Neural',c:'var(--purple)'},{k:'lstm',l:'LSTM',c:'var(--orange)'},{k:'consensus',l:'Consensus',c:'var(--cyan)'}];
+    var sources=[{k:'fusion10',l:'Fusion 10 (Bot+IA+LSTM)',c:'var(--cyan)'},{k:'bot',l:'Bot',c:'var(--green)'},{k:'nn',l:'IA Neural',c:'var(--purple)'},{k:'lstm',l:'LSTM',c:'var(--orange)'},{k:'consensus',l:'Consensus',c:'var(--cyan)'}];
     for(var i=0;i<sources.length;i++){
       var s=sources[i],sel=monJeuState.selectedSource===s.k;
       h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSelectSource(\''+s.k+'\')" style="font-size:11px;border-color:'+(sel?s.c:'var(--border)')+'">';
@@ -730,7 +749,7 @@ function loadMonJeu(){
       if(parisData.bySource&&Object.keys(parisData.bySource).length>0){
         h+='<div class="card"><div class="card-title" style="color:var(--cyan)">Par source</div>';
         h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
-        var srcColors={bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
+        var srcColors={fusion10:'var(--cyan)',bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
         for(var sk in parisData.bySource){
           var s=parisData.bySource[sk];
           var sroi=s.mise>0?((s.gain/s.mise-1)*100).toFixed(0):'0';
@@ -799,8 +818,8 @@ function mjUpdatePreview(tirData){
   var pickNums=nums.slice(0,pari.pick);
   var mise=monJeuState.mise;
 
-  var srcLabels={bot:'Bot',nn:'IA Neural',lstm:'LSTM',consensus:'Consensus'};
-  var srcColors={bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
+  var srcLabels={fusion10:'Fusion 10',bot:'Bot',nn:'IA Neural',lstm:'LSTM',consensus:'Consensus'};
+  var srcColors={fusion10:'var(--cyan)',bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
 
   var h='<div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px">';
   h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';

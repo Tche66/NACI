@@ -470,6 +470,93 @@ function walkForwardTop5(draws) {
   return out;
 }
 
+// ═══ FUSION 10 NUMEROS (Bot + NN + LSTM) ═══
+// Une seule liste de 10 numeros par tirage/heure, sources confondues.
+// Fusion par PROBABILITES normalisees: chaque source est convertie en parts
+// sommant a 1 (poids renormalises selon les sources disponibles). Les
+// probabilites NN/LSTM sont quasi plates (etendues mesurees sur 1860 tirages:
+// NN 0,340-0,352, LSTM 0,375-0,415 — amelioration14_fusion10.js), donc elles
+// ne departagent que les numeros proches et le rendement est preserve:
+// precision par numero propose 6,11% (x1,100) en fusion 50/25/25, contre
+// x1,058 pour l'union des trois top-5 separes (~13,9 numeros distincts).
+// La fusion par rangs, elle, degrade le rendement (x1,05 a x1,09): rejetee.
+const FUSION10_WEIGHTS = { bot: 0.50, nn: 0.25, lstm: 0.25 };
+
+function sharesFromBotArray(botScores) {
+  let s = 0;
+  for (let n = 1; n <= NUM_RANGE; n++) s += Math.max(0, botScores[n] || 0);
+  const out = Array(NUM_RANGE + 1).fill(0);
+  if (s > 0) for (let n = 1; n <= NUM_RANGE; n++) out[n] = Math.max(0, botScores[n] || 0) / s;
+  return out;
+}
+function sharesFromScoreList(list) {
+  const out = Array(NUM_RANGE + 1).fill(0);
+  if (!Array.isArray(list) || list.length === 0) return null;
+  let s = 0;
+  for (const x of list) { const v = Math.max(0, x.prob || 0); if (x.num >= 1 && x.num <= NUM_RANGE) { out[x.num] = v; s += v; } }
+  if (s <= 0) return null;
+  for (let n = 1; n <= NUM_RANGE; n++) out[n] /= s;
+  return out;
+}
+function ranksFromShares(shares) {
+  const order = [...Array(NUM_RANGE)].map((_, i) => i + 1).sort((a, b) => (shares[b] - shares[a]) || (a - b));
+  const r = Array(NUM_RANGE + 1).fill(0);
+  order.forEach((n, pos) => { r[n] = pos + 1; });
+  return r;
+}
+function fusionRanking10(botScores, nnScores, lstmScores, weights) {
+  const W = weights || FUSION10_WEIGHTS;
+  const botShares = sharesFromBotArray(botScores);
+  const nnShares = sharesFromScoreList(nnScores);
+  const lstmShares = sharesFromScoreList(lstmScores);
+  const avail = { bot: true, nn: !!nnShares, lstm: !!lstmShares };
+  const wSum = (avail.bot ? W.bot : 0) + (avail.nn ? W.nn : 0) + (avail.lstm ? W.lstm : 0);
+  const used = {
+    bot: avail.bot ? W.bot / wSum : 0,
+    nn: avail.nn ? W.nn / wSum : 0,
+    lstm: avail.lstm ? W.lstm / wSum : 0,
+  };
+  const rBot = ranksFromShares(botShares);
+  const rNN = nnShares ? ranksFromShares(nnShares) : Array(NUM_RANGE + 1).fill(0);
+  const rLSTM = lstmShares ? ranksFromShares(lstmShares) : Array(NUM_RANGE + 1).fill(0);
+  const combined = Array(NUM_RANGE + 1).fill(0);
+  for (let n = 1; n <= NUM_RANGE; n++) {
+    combined[n] = used.bot * botShares[n]
+      + (nnShares ? used.nn * nnShares[n] : 0)
+      + (lstmShares ? used.lstm * lstmShares[n] : 0);
+  }
+  const order = [...Array(NUM_RANGE)].map((_, i) => i + 1)
+    .sort((a, b) => (combined[b] - combined[a]) || (a - b));
+  const ranked = order.slice(0, 10).map(n => {
+    const sources = [];
+    if (rBot[n] <= 10) sources.push("BOT");
+    if (avail.nn && rNN[n] <= 10) sources.push("NN");
+    if (avail.lstm && rLSTM[n] <= 10) sources.push("LSTM");
+    return {
+      num: n,
+      score: +(combined[n] * 100).toFixed(3),
+      ranks: { bot: rBot[n] || null, nn: avail.nn ? rNN[n] : null, lstm: avail.lstm ? rLSTM[n] : null },
+      sources,
+    };
+  });
+  return { ranked, weightsUsed: used };
+}
+function predictFusion10(draws, typeFilter, nnScores, lstmScores, weights) {
+  if (!draws || draws.length < 500) return null;
+  const st = buildStatisticalState(draws);
+  const botScores = statisticalScoresFromState(st, typeFilter);
+  const { ranked, weightsUsed } = fusionRanking10(botScores, nnScores, lstmScores, weights);
+  const nums = ranked.map(r => r.num);
+  return {
+    nums, // ordre de classement: meilleur d'abord (Mon Jeu prend les pick premiers)
+    numsSorted: [...nums].sort((a, b) => a - b),
+    ranked,
+    weightsUsed,
+    mode: (typeFilter && isDigitalType(typeFilter)) ? "POOL_DIGITAL" : "GLOBAL",
+    model: "FUSION10_v1",
+  };
+}
+
 // ═══ PREDICTION v6 (moteur statistique) ═══
 // combos[0] = top5 statistique PUR (sans ajustement de somme/parite qui
 // degradent le hit-rate par numero). Les scores NN, s'ils sont fournis,
@@ -568,6 +655,8 @@ module.exports = {
   loadLearnState, saveLearnState, getWeightsForType,
   computeCriteriaTops, convergenceScore, backtestScore,
   walkForwardLearn, predictConvergence, learnAndAdapt,
-  statisticalRanked, walkForwardTop5, isDigitalType, STATISTICAL_MODEL,
+  statisticalRanked, walkForwardTop5, predictFusion10, fusionRanking10, FUSION10_WEIGHTS,
+  isDigitalType, STATISTICAL_MODEL,
+  newStatisticalState, updateStatisticalState, statisticalScoresFromState,
   DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType,
 };
