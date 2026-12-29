@@ -292,3 +292,16 @@ Expérience 26 (dans le vrai ordre chronologique) : la feature « apparus plus t
 4. **Préréglage PERM 2N/10** : type `perm2n` dans `PARIS_TABLE` (10 numéros Fusion → 45 combinaisons × mise unitaire), gain = C(hits,2) × 24 000 × mise/100, `stakeTotal` comptabilisé partout (budget, stats, nets). Aperçu Mon Jeu adapté (gain et mise totale 45× affichés). Rappel mesuré : PERM paie dans ~11 % des tirages pour une espérance de −32 % — la fréquence, pas le positif.
 
 Vérifications : pari PERM réel créé en test (mise totale 4 500 F), second pari bloqué par le garde-fou à plafond égal — conforme. Fichiers de test nettoyés après essai.
+
+---
+
+## 16. Preuve reproductible (`preuve.js`)
+
+`node preuve.js` rejoue le programme en aveugle strict (ordre chronologique vrai, prédiction avant observation) sur les 16 201 tirages, avec **témoin aléatoire négatif** passé dans le même harness et tests statistiques (z vs hasard binomial, IC 95 %).
+
+Résultats du 29/12/2026 :
+- Témoin aléatoire : ×0,972–1,006 selon le segment → le harness ne fabrique aucun avantage.
+- Programme : Digital fold C **×1,241 (z=6,7)**, Digital B+C ×1,199 (z=8,5), tous tirages ×1,088 (z=6,0), heures ★ ×1,235 (z=6,3) — tous significatifs (seuil |z|=1,96), IC 95 % excluant le hasard (5,56 %).
+- ROI Chance 5+ : −26,4 % (Digital récent) à −38,6 % (tous) ; heures ★ −10,4 % ; DC officielle toujours pire (−30 à −54 %).
+
+C'est la preuve exécutable des sections 11–15 : avantage réel et mesuré, plafond ×1,24, aucun ROI positif aux cotes officielles.
