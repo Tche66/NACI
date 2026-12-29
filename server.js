@@ -5,7 +5,7 @@ const https = require("https");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
-const { learnAndAdapt, loadLearnState, predictConvergence, predictFusion10, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore, computeTypeProfiles } = require("./apprentissage");
+const { learnAndAdapt, loadLearnState, predictConvergence, predictFusion10, statisticalRanked, walkForwardTop5, DEFAULT_WEIGHTS, DRAW_CATEGORIES, getCategoryForType, computeCriteriaTops, convergenceScore, backtestScore, computeTypeProfiles, newStatisticalState, updateStatisticalState, statisticalScoresFromState, chronoOrder } = require("./apprentissage");
 const { NeuralNet, trainNeural, predictNeural, MODEL_PATH } = require("./neural");
 const { LSTMNet, trainLSTM, predictLSTM, LSTM_MODEL_PATH } = require("./lstm");
 
@@ -80,11 +80,84 @@ const PARIS_TABLE = {
   "ch4dc": { label: "Chance 4+ DC",   pick: 4, gains: { 2: 1800, 3: 18000, 4: 600000 }, gainsM: { 2: 1200, 3: 12000, 4: 400000 } },
   "ch5":   { label: "Chance 5+",      pick: 5, gains: { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 } },
   "ch5dc": { label: "Chance 5+ DC",   pick: 5, gains: { 2: 1200, 3: 6000, 4: 120000, 5: 3000000 }, gainsM: { 2: 400, 3: 2000, 4: 40000, 5: 1000000 } },
+  "perm2n":  { label: "PERM 2N (10 numeros)", pick: 10, perm: 2, gains: { 2: 24000 } },
 };
+function combCount(n, k) {
+  if (n < k) return 0;
+  let num = 1, den = 1;
+  for (let i = 0; i < k; i++) { num *= (n - i); den *= (i + 1); }
+  return Math.round(num / den);
+}
+function betStake(pari, nNums, mise) {
+  return pari.perm ? Math.max(1, combCount(nNums, pari.perm)) * mise : mise;
+}
 function betGainDC(pari, hW, hM, mise) {
+  if (pari.perm) return combCount(hW, pari.perm) * (pari.gains[pari.perm] || 0) * (mise / 100);
   const gW = pari.gains[hW] || 0;
   const gM = pari.gainsM ? (pari.gainsM[hM] || 0) : 0;
   return Math.max(gW, gM) * (mise / 100);
+}
+
+// Alertes "nouvelle heure ★": types passes au niveau FORT depuis la derniere
+// mesure sauvegardee dans l'etat d'apprentissage (profilsForts).
+function computeProfilAlertes(db) {
+  try {
+    const profils = computeTypeProfiles(db.draws);
+    const forts = Object.keys(profils.types).filter(t => profils.types[t].niveau === "fort");
+    const st = loadLearnState();
+    const prev = Array.isArray(st.profilsForts) ? st.profilsForts : null;
+    const alertes = prev ? forts.filter(t => !prev.includes(t)).map(t => ({ type: t, est: profils.types[t].est, prec10: profils.types[t].prec10 })) : [];
+    const sortedF = forts.slice().sort().join(",");
+    const sortedP = prev ? prev.slice().sort().join(",") : null;
+    if (sortedF !== sortedP) { st.profilsForts = forts; saveLearnState(st); }
+    return alertes;
+  } catch (e) { return []; }
+}
+
+// Backtest automatique (rejeu causal, meme protocole que backtest_v7.js),
+// mis en cache sur la taille de la base — recalcule quand de nouveaux
+// tirages arrivent.
+let _btAutoCache = null;
+function computeBacktestAuto(db) {
+  const key = db.draws.length + "|" + (db.draws[0] ? db.draws[0].date : "");
+  if (_btAutoCache && _btAutoCache.key === key) return _btAutoCache.value;
+  const NUMB = 90, BASEP = 5 / NUMB;
+  const order = chronoOrder(db.draws);
+  const NN = order.length;
+  const iC = Math.floor(2 * NN / 3);
+  const st = newStatisticalState();
+  const profT = {}; let gSlots = 0, gH10 = 0;
+  const estFor = (type) => { const gp = gSlots ? gH10 / gSlots : BASEP; const p = profT[type]; return p ? (p.h10 + 2000 * gp) / (p.slots + 2000) : gp; };
+  const CH5G = { 2: 2000, 3: 10000, 4: 200000, 5: 5000000 };
+  const mkA = () => ({ n: 0, h5: 0, h10: 0, gainCh5: 0 });
+  const A = { all: mkA(), dig: mkA(), cDig: mkA(), played: mkA() };
+  let processed = 0;
+  for (let pi = 0; pi < NN; pi++) {
+    const d = db.draws[order[pi]];
+    const est = estFor(d.type);
+    if (processed >= 500 && Array.isArray(d.gagnants)) {
+      const scores = statisticalScoresFromState(st, d.type);
+      const ranked = [...Array(NUMB)].map((_, k) => k + 1).sort((a, b) => (scores[b] - scores[a]) || (a - b));
+      const win = new Set(d.gagnants);
+      let h5 = 0, h10 = 0;
+      for (let k = 0; k < 10; k++) if (win.has(ranked[k])) { h10++; if (k < 5) h5++; }
+      const gainCh5 = CH5G[h5] || 0;
+      const addA = (a) => { a.n++; a.h5 += h5; a.h10 += h10; a.gainCh5 += gainCh5; };
+      addA(A.all);
+      const dig = d.type.startsWith("Digital");
+      if (dig) addA(A.dig);
+      if (pi >= iC && dig) addA(A.cDig);
+      if (est >= 0.0611) addA(A.played);
+      const p = profT[d.type] = profT[d.type] || { h10: 0, slots: 0 };
+      p.h10 += h10; p.slots += 10; gH10 += h10; gSlots += 10;
+    }
+    updateStatisticalState(st, d);
+    processed++;
+  }
+  const fmt = (a) => (a && a.n) ? { n: a.n, prec5: +(a.h5 / (5 * a.n)).toFixed(4), x5: +(a.h5 / (5 * a.n) / BASEP).toFixed(3), prec10: +(a.h10 / (10 * a.n)).toFixed(4), x10: +(a.h10 / (10 * a.n) / BASEP).toFixed(3), roiCh5: +(((a.gainCh5 / (100 * a.n)) - 1) * 100).toFixed(1) } : null;
+  const value = { date: new Date().toISOString(), draws: NN, all: fmt(A.all), dig: fmt(A.dig), cDig: fmt(A.cDig), played: fmt(A.played) };
+  _btAutoCache = { key, value };
+  return value;
 }
 
 function loadBets() {
@@ -923,6 +996,8 @@ app.get("/api/predictions/:jour", (req, res) => {
     global: globalConv || scoring5(db.draws, null, weights, jour),
     parTirage, nbTirages: db.draws.length,
     profils: computeTypeProfiles(db.draws),
+    alertes: computeProfilAlertes(db),
+    backtestAuto: computeBacktestAuto(db),
     weights: learnResult,
     learnState: { criteriaWeights: learnState.criteriaWeights, lastBacktest: learnState.lastBacktest },
   });
@@ -1547,14 +1622,14 @@ app.get("/api/mes-paris", (req, res) => {
     bet.hitsMachine = hitsM;
     bet.totalHits = totalHits;
     bet.gain = gain;
-    bet.net = gain - bet.mise;
+    bet.net = gain - (bet.stakeTotal || bet.mise);
   }
   saveBets(data);
 
   // Stats globales
   const resolved = data.bets.filter(b => b.resolved);
   const pending = data.bets.filter(b => !b.resolved);
-  const totalMise = resolved.reduce((s, b) => s + b.mise, 0);
+  const totalMise = resolved.reduce((s, b) => s + (b.stakeTotal || b.mise), 0);
   const totalGain = resolved.reduce((s, b) => s + (b.gain || 0), 0);
   const totalNet = totalGain - totalMise;
   const roi = totalMise > 0 ? ((totalGain / totalMise - 1) * 100).toFixed(1) : "0";
@@ -1563,7 +1638,7 @@ app.get("/api/mes-paris", (req, res) => {
   const bySource = {};
   for (const b of resolved) {
     if (!bySource[b.source]) bySource[b.source] = { mise: 0, gain: 0, count: 0, wins: 0 };
-    bySource[b.source].mise += b.mise;
+    bySource[b.source].mise += (b.stakeTotal || b.mise);
     bySource[b.source].gain += b.gain || 0;
     bySource[b.source].count++;
     if ((b.gain || 0) > 0) bySource[b.source].wins++;
@@ -1573,7 +1648,7 @@ app.get("/api/mes-paris", (req, res) => {
   const byTirage = {};
   for (const b of resolved) {
     if (!byTirage[b.tirage]) byTirage[b.tirage] = { mise: 0, gain: 0, count: 0, wins: 0 };
-    byTirage[b.tirage].mise += b.mise;
+    byTirage[b.tirage].mise += (b.stakeTotal || b.mise);
     byTirage[b.tirage].gain += b.gain || 0;
     byTirage[b.tirage].count++;
     if ((b.gain || 0) > 0) byTirage[b.tirage].wins++;
@@ -1583,7 +1658,7 @@ app.get("/api/mes-paris", (req, res) => {
   const byDate = {};
   for (const b of data.bets) {
     if (!byDate[b.date]) byDate[b.date] = { mise: 0, gain: 0, count: 0, pending: 0 };
-    byDate[b.date].mise += b.mise;
+    byDate[b.date].mise += (b.stakeTotal || b.mise);
     byDate[b.date].gain += b.gain || 0;
     byDate[b.date].count++;
     if (!b.resolved) byDate[b.date].pending++;
@@ -1598,6 +1673,15 @@ app.get("/api/mes-paris", (req, res) => {
   });
 });
 
+app.post("/api/mes-paris/budget", (req, res) => {
+  const { daily } = req.body || {};
+  const data = loadBets();
+  data.budget = data.budget || { total: 0, daily: 0 };
+  data.budget.daily = Math.max(0, parseInt(daily, 10) || 0);
+  saveBets(data);
+  res.json({ success: true, budget: data.budget });
+});
+
 app.post("/api/placer-pari", (req, res) => {
   const { tirage, source, mode, mise, nums, date } = req.body || {};
   if (!tirage || !source || !mode || !mise || !nums) return res.json({ error: "Parametres manquants" });
@@ -1609,11 +1693,23 @@ app.post("/api/placer-pari", (req, res) => {
   const data = loadBets();
   const now = new Date();
   const dateStr = date || `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+  const stakeTotal = betStake(pari, Math.min(nums.length, pari.pick), mise);
+
+  // Garde-fou budget journalier (soft block: plafond defini dans Mon Jeu)
+  const dailyCap = (data.budget && data.budget.daily) || 0;
+  if (dailyCap > 0) {
+    const spentToday = data.bets.filter(b => b.date === dateStr).reduce((s, b) => s + (b.stakeTotal || b.mise), 0);
+    if (spentToday + stakeTotal > dailyCap) {
+      return res.json({ error: "Garde-fou budget: plafond journalier de " + dailyCap + " FCFA atteint (" + spentToday + " deja mis aujourd'hui, ce pari couterait " + stakeTotal + ").", budget: true });
+    }
+  }
 
   // Gains possibles
   const gainsPossibles = {};
   for (const [hits, gain] of Object.entries(pari.gains)) {
-    gainsPossibles[hits] = gain * (mise / 100);
+    gainsPossibles[hits] = pari.perm
+      ? combCount(Math.min(nums.length, pari.pick), pari.perm) * gain * (mise / 100)
+      : gain * (mise / 100);
   }
 
   const bet = {
@@ -1622,6 +1718,7 @@ app.post("/api/placer-pari", (req, res) => {
     tirage, source, mode,
     modeLabel: pari.label,
     mise,
+    stakeTotal,
     nums: nums.slice(0, pari.pick),
     gainsPossibles,
     resolved: false,
@@ -1629,7 +1726,7 @@ app.post("/api/placer-pari", (req, res) => {
   };
 
   data.bets.push(bet);
-  data.budget.total = (data.budget.total || 0) + mise;
+  data.budget.total = (data.budget.total || 0) + stakeTotal;
 
   // Verifier immediatement si le resultat existe deja
   const db = loadDB();
@@ -1651,7 +1748,7 @@ app.post("/api/placer-pari", (req, res) => {
     bet.hitsMachine = hitsM;
     bet.totalHits = totalHits;
     bet.gain = gain;
-    bet.net = gain - mise;
+    bet.net = gain - stakeTotal;
   }
 
   saveBets(data);
@@ -1663,7 +1760,7 @@ app.delete("/api/supprimer-pari/:id", (req, res) => {
   const idx = data.bets.findIndex(b => b.id === req.params.id);
   if (idx < 0) return res.json({ error: "Pari introuvable" });
   const removed = data.bets.splice(idx, 1)[0];
-  if (removed.resolved) data.budget.total = Math.max(0, (data.budget.total || 0) - removed.mise);
+  if (removed.resolved) data.budget.total = Math.max(0, (data.budget.total || 0) - (removed.stakeTotal || removed.mise));
   saveBets(data);
   res.json({ success: true });
 });

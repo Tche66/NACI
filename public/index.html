@@ -322,6 +322,23 @@ function loadJouer(jour){
     // Ciblage mesure (profils walk-forward par type) — remplace les listes codées en dur
     if(data.profils&&data.profils.types){tops=[];eviter=[];for(var ptn in data.profils.types){var pv=data.profils.types[ptn];if(pv.n>=100){if(pv.niveau==='fort')tops.push(ptn);else if(pv.niveau==='faible')eviter.push(ptn);}}}
 
+    // ALERTES: nouvelles heures ★ detectees par les profils mesures
+    if(data.alertes&&data.alertes.length>0){
+      h+='<div class="card" style="border-color:var(--green)"><div class="card-title" style="color:var(--green)">&#9733; Nouvelle heure a jouer detectee</div>';
+      for(var ai=0;ai<data.alertes.length;ai++) h+='<div style="font-size:12px;color:var(--text)">&#9733; <b>'+data.alertes[ai].type+'</b> — precision@10 estimee '+(data.alertes[ai].est*100).toFixed(2)+'% (mesuree '+(data.alertes[ai].prec10*100).toFixed(2)+'%)</div>';
+      h+='<div style="font-size:10px;color:var(--text2);margin-top:4px">Ce type vient de franchir le seuil de 6,11% (hasard x1,10) dans les profils mesures en walk-forward.</div></div>';
+    }
+    // BACKTEST AUTOMATIQUE (rejeu causal, mis a jour quand la base grandit)
+    if(data.backtestAuto&&data.backtestAuto.all){
+      var bt=data.backtestAuto;
+      h+='<div class="card" style="border-color:var(--cyan)"><div class="card-title" style="color:var(--cyan)">&#128202; Backtest automatique ('+bt.draws+' tirages, maj '+bt.date.slice(0,10)+')</div>';
+      h+='<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11px">';
+      h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Precision@5 globale: <b>'+(bt.all.prec5*100).toFixed(2)+'%</b> (x'+bt.all.x5+')</div>';
+      if(bt.cDig) h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Digital recent: <b>'+(bt.cDig.prec5*100).toFixed(2)+'%</b> (x'+bt.cDig.x5+')</div>';
+      if(bt.played) h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Heures &#9733; jouees: '+bt.played.n+' tirages, ROI Chance 5+ <b style="color:'+(bt.played.roiCh5>=0?'var(--green)':'var(--orange)')+'">'+bt.played.roiCh5+'%</b></div>';
+      h+='</div></div>';
+    }
+
     h+='<div class="card" style="border-color:'+jq.col+';background:linear-gradient(135deg,rgba(0,0,0,0),rgba(0,0,0,.2))">';
     h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
     h+='<div class="card-title" style="margin:0;color:'+jq.col+'">'+jq.icon+' '+JOURS[jour]+' : '+jq.lbl+'</div>';
@@ -668,7 +685,7 @@ function loadMonJeu(){
     h+='<div style="margin-bottom:12px">';
     h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">3. TYPE DE PARI</div>';
     h+='<select id="mjMode" onchange="mjUpdateGains()" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;width:100%">';
-    var modes=['ch4dc','ch4','ch3dc','ch3','ch5dc','ch5','1n','1ndc','2n','2ndc','3n','3ndc','4n','4ndc','5n','5ndc'];
+    var modes=['ch4dc','ch4','ch3dc','ch3','ch5dc','ch5','perm2n','1n','1ndc','2n','2ndc','3n','3ndc','4n','4ndc','5n','5ndc'];
     for(var i=0;i<modes.length;i++){
       var m=modes[i],p=parisTable[m];
       if(!p)continue;
@@ -688,6 +705,17 @@ function loadMonJeu(){
       h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSetMise('+m+')" style="font-size:11px;padding:5px 10px">'+fmtF(m)+'</button>';
     }
     h+='<input type="number" id="mjMiseCustom" value="'+monJeuState.mise+'" min="25" max="100000" step="25" onchange="mjSetMise(parseInt(this.value))" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;width:80px">';
+    h+='</div></div>';
+
+    // 5. Garde-fou budget journalier
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">5. GARDE-FOU BUDGET (0 = illimite)</div>';
+    var budActuel=(parisData.budget&&parisData.budget.daily)||0;
+    var spentTodayMJ=0; var aujMJ=new Date(); var aujStr=String(aujMJ.getDate()).padStart(2,'0')+'/'+String(aujMJ.getMonth()+1).padStart(2,'0')+'/'+aujMJ.getFullYear();
+    if(parisData.bets) for(var bi=0;bi<parisData.bets.length;bi++){ if(parisData.bets[bi].date===aujStr) spentTodayMJ+=(parisData.bets[bi].stakeTotal||parisData.bets[bi].mise||0); }
+    h+='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">';
+    h+='<input type="number" id="mjBudget" value="'+budActuel+'" min="0" step="100" onchange="mjSetBudget(parseInt(this.value)||0)" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;width:120px">';
+    h+='<span style="font-size:11px;color:var(--text2)">FCFA/jour — deja mise aujourd\'hui: <b style="color:var(--text)">'+fmtF(spentTodayMJ)+'</b>'+(budActuel>0?' / plafond: <b style="color:var(--orange)">'+fmtF(budActuel)+'</b>':'')+'</span>';
     h+='</div></div>';
 
     // PREVIEW: numeros et gains possibles
@@ -826,6 +854,13 @@ function mjSetMise(val){
   mjUpdatePreview(window._mjTirages);
 }
 
+function mjSetBudget(v){
+  fetch('/api/mes-paris/budget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({daily:v})}).then(function(r){return r.json()}).then(function(d){
+    if(d.success) showToast('Plafond journalier: '+fmtF(d.budget.daily||0)+' FCFA','cyan');
+    else showToast('Erreur budget','red');
+  });
+}
+
 function mjUpdatePreview(tirData){
   var el=document.getElementById('mjPreview');
   var btn=document.getElementById('mjBtnPlacer');
@@ -880,6 +915,7 @@ function mjUpdatePreview(tirData){
     h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
     for(var hits in pari.gains){
       var gain=pari.gains[hits]*(mise/100);
+      if(pari.perm) gain=pari.gains[hits]*(pickNums.length*(pickNums.length-1)/2)*(mise/100);
       h+='<div style="background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.2);border-radius:6px;padding:6px 10px;text-align:center">';
       h+='<div style="font-size:10px;color:var(--text2)">'+hits+' bon'+(parseInt(hits)>1?'s':'')+'</div>';
       h+='<div style="font-size:14px;font-weight:800;color:var(--green)">'+fmtF(gain)+'</div>';
@@ -894,7 +930,8 @@ function mjUpdatePreview(tirData){
   // Activer le bouton
   if(btn&&pickNums.length>=pari.pick){
     btn.disabled=false;
-    btn.textContent='Jouer '+fmtF(mise)+' sur '+monJeuState.selectedTirage+' ('+pari.label+')';
+    var totalStakeMJ=pari.perm?mise*(pickNums.length*(pickNums.length-1)/2):mise;
+    btn.textContent='Jouer '+fmtF(totalStakeMJ)+' sur '+monJeuState.selectedTirage+' ('+pari.label+(pari.perm?': '+pickNums.length*(pickNums.length-1)/2+' combinaisons de '+fmtF(mise):'')+')';
   }
 }
 
