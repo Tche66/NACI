@@ -225,3 +225,20 @@ Précision par position du classement (Bot v7, Digital) : les slots individuels 
 | Heures ★ sélectionnées (précision@10 jouée) | ~6,5 % | ×1,18 |
 
 Le ×1,30 n'est **pas atteint** de façon robuste, et ce n'est pas un manque d'essais : 24 configurations de features, deux modèles appris, trois grilles de paramètres et la sélection d'heures ont tous été mesurés — le maximum stable est ×1,25 sur le top-5 Digital récent. Mathématiquement, ×1,30 exige une intensité de biais que les 16 201 tirages ne contiennent pas (le biais Digital 2024+ mesuré plafonne l'espérance du top-5 autour de ×1,24–1,25 ; le non-Digital est statistiquement au hasard, donc un ×1,30 global demanderait un ×1,7 sur Digital). Forcer ×1,30 en-sample est facile — les modèles appris le font (×0,88–1,05 en aveugle) — mais c'est exactement le piège que le walk-forward sert à éviter. Ce qui peut rapprocher du ×1,30 à l'avenir : l'accumulation de tirages si le biais persiste ou se renforce (les profils horaires se resserrent avec le temps), pas un algorithme supplémentaire sur les mêmes données. Le programme reste donc en v7, avec le meilleur avantage validé que la base autorise.
+
+---
+
+## 11. Backtest complet v7 (`backtest_v7.js`)
+
+Rejeu walk-forward du moteur de production sur les 15 701 tirages scorés (après chauffe de 500), prédiction avant mise à jour, DC = max(gagnants, machine). Sélection ★ causale : profil trailing par type (rétrecissement m = 2 000), jouée seulement si l'estimation *avant* le tirage est ≥ 6,11 %.
+
+| Sous-ensemble | n | Préc.@5 | Préc.@10 | ROI ch5 (1 ticket) | ROI ch5dc (1 ticket) | ROI roue×3 ch5dc |
+|---|---|---|---|---|---|---|
+| Tous | 15 701 | 6,04 % ×1,088 | 5,85 % ×1,053 | −38,6 % | −45,0 % | −44,3 % |
+| Digital | 6 204 | 6,68 % ×1,202 | 6,33 % ×1,139 | −34,2 % | −31,8 % | −36,9 % |
+| Non-Digital | 9 497 | 5,63 % ×1,014 | 5,54 % ×0,997 | −41,5 % | −53,6 % | −49,1 % |
+| Fold C Digital (récent) | 2 639 | **6,96 % ×1,252** | 6,66 % ×1,198 | −25,7 % | −29,9 % | −35,0 % |
+| Heures ★ jouées (causal) | 1 970 | 6,77 % ×1,219 | 6,48 % ×1,167 | **−12,7 %** | −20,3 % | −31,3 % |
+| Heures ★, fold C | 1 676 | 6,90 % ×1,242 | 6,61 % ×1,189 | **−9,3 %** | −15,9 % | −29,6 % |
+
+Lecture : jouer toutes les heures perd ~39–45 % des mises en espérance ; jouer seulement les heures ★ (12,5 % des tirages) réduit la perte à ~13 % (ch5) / ~9 % en période récente — toujours négatif (la table des gains restitue ~55 % au hasard), mais 3 à 4 fois moins mal. Le non-Digital est au hasard (×1,00) et le plus perdant : c'est le segment à ne pas jouer. Probabilité « ≥3 bons » en règle DC réelle (max) sur un ticket de la roue : 0,57 % par heure Digital récente (le 2,11 % de la section 7 était en comptage union gagnants∪machine, sans valeur de paiement).
