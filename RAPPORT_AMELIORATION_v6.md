@@ -305,3 +305,50 @@ Résultats du 29/12/2026 :
 - ROI Chance 5+ : −26,4 % (Digital récent) à −38,6 % (tous) ; heures ★ −10,4 % ; DC officielle toujours pire (−30 à −54 %).
 
 C'est la preuve exécutable des sections 11–15 : avantage réel et mesuré, plafond ×1,24, aucun ROI positif aux cotes officielles.
+
+---
+
+## 17. Transformation SaaS multi-utilisateurs
+
+Le dashboard mono-utilisateur devient une application SaaS sans changer le moteur de prédiction v7, qui reste partagé par tous les comptes.
+
+### 17.1 Parcours et pages
+
+- `/` : page publique de présentation, plans et inscription.
+- `/login.html` : inscription/connexion avec redirection vers l'application après authentification.
+- `/app.html` : application privée (ancien `public/index.html`) ; l'interface vérifie `/api/auth/me` avant tout chargement métier et redirige les visiteurs non connectés vers le login.
+- `/admin.html` : administration des utilisateurs et des plans, réservée au rôle `admin`.
+- URLs propres `/login`, `/app` et `/admin` également servies.
+
+### 17.2 Comptes, sessions et isolation
+
+- Mots de passe hachés avec `scrypt` et sel individuel dans `users.json` (fichier privé, ignoré par Git).
+- Session par cookie `HttpOnly` signé HMAC-SHA256, valable 7 jours ; le secret vient de `NACI_AUTH_SECRET` ou d'un fichier local `.auth_secret` généré avec 32 octets aléatoires (jamais commité).
+- Le middleware SaaS renseigne `req.user` sur les routes gardées ; les paris sont désormais lus/écrits dans `data/users/<userId>/mes_paris.json`. Deux comptes ne partagent donc ni paris, ni budget, ni bilan Mon Jeu.
+- Le compte administrateur initial se bootstrappe avec `NACI_ADMIN_EMAILS` : l'e-mail configuré reçoit automatiquement le rôle `admin` à l'inscription ou à la connexion.
+
+### 17.3 Plans et verrouillage
+
+- **Gratuit** : prédictions, heures ★, alertes, backtest automatique, Mon Jeu et budget personnel.
+- **Premium** : paires fortes (`/api/paires/:jour`), couverture (`/api/couverture/:jour`) et analyses avancées (`/api/performance`). Les comptes gratuits reçoivent un `402` explicite côté serveur et une carte verrouillée dans l'interface.
+- L'activation Premium actuelle est un mode démo/configurable (`NACI_ALLOW_DEMO_PREMIUM=true`, ou tout environnement hors production). Le paiement réel reste à brancher sur un prestataire avant exploitation commerciale ; en attendant, un administrateur peut aussi changer le plan depuis `/admin.html`.
+- Les opérations globales sensibles sont réservées à l'admin : entraînement Bot/NN, sauvegarde globale des prédictions, actualisation manuelle et routes `/api/admin/*`.
+
+### 17.4 Vérification en conditions réelles
+
+Serveur de test local démarré puis arrêté après essais :
+
+- visiteur non connecté : `/api/predictions/1` → `401` ;
+- inscription admin bootstrap → rôle `admin` ; inscription utilisateur → plan `free` ;
+- prédictions authentifiées → `200` ;
+- compte gratuit sur `/api/paires/1` → `402` ; après activation Premium démo, `/api/performance` → `200` ;
+- pari créé côté utilisateur → visible dans son `/api/mes-paris`, absent du compte admin (1 contre 0) ;
+- `/api/admin/stats` → `200` en admin, `403` en utilisateur ; `/api/admin/set-plan` repasse le compte en gratuit et le verrouillage `402` réapparaît ;
+- `/api/train-nn` en utilisateur → `403` ;
+- logout puis login de contrôle → OK.
+
+Les fichiers/dossiers de test (`users.json`, `.auth_secret`, `data/users/...`) et les états de données modifiés par le démarrage du serveur ont été nettoyés/restaurés avant commit.
+
+### 17.5 Limites assumées avant lancement commercial
+
+Le stockage reste en JSON local, adapté à un MVP mono-instance. Avant une ouverture publique payante, il faudra migrer comptes/paris vers une base transactionnelle, ajouter un prestataire de paiement réel, des sauvegardes, une journalisation et une politique de déploiement multi-instances. Le moteur et ses mesures walk-forward (§11–§16) ne sont pas modifiés par la couche SaaS.

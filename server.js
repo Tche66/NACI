@@ -2,6 +2,7 @@ const express = require("express");
 const path = require("path");
 const fs = require("fs");
 const https = require("https");
+const crypto = require("crypto");
 const { loadDB, saveDB, mergeDraws, IS_VERCEL, getDataPath } = require("./db");
 const { TIRAGES_COMPLET, JOURS_NOMS, getTiragesJour, getNomsTiragesJour } = require("./horaires");
 const { genererCouverture, CONSTRAINTS } = require("./couverture");
@@ -160,13 +161,33 @@ function computeBacktestAuto(db) {
   return value;
 }
 
-function loadBets() {
-  if (!fs.existsSync(BETS_PATH)) return { bets: [], budget: { total: 0, daily: 0 } };
-  return JSON.parse(fs.readFileSync(BETS_PATH, "utf8"));
+// ── SaaS: utilisateurs + donnees par utilisateur ──
+const USERS_PATH = getDataPath("users.json");
+function loadUsers() {
+  try {
+    if (fs.existsSync(USERS_PATH)) {
+      const d = JSON.parse(fs.readFileSync(USERS_PATH, "utf8"));
+      if (d && Array.isArray(d.users)) return d;
+    }
+  } catch (e) {}
+  return { users: [] };
 }
-function saveBets(data) {
-  fs.writeFileSync(BETS_PATH, JSON.stringify(data, null, 2), "utf8");
+function saveUsers(data) { fs.writeFileSync(USERS_PATH, JSON.stringify(data, null, 2), "utf8"); }
+function userBetsPath(userId) {
+  const dir = path.join(path.dirname(getDataPath("mes_paris.json")), "data", "users", String(userId || "anon"));
+  return path.join(dir, "mes_paris.json");
 }
+function loadBets(userId) {
+  const p = userBetsPath(userId);
+  if (!fs.existsSync(p)) return { bets: [], budget: { total: 0, daily: 0 } };
+  return JSON.parse(fs.readFileSync(p, "utf8"));
+}
+function saveBets(data, userId) {
+  const p = userBetsPath(userId);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(data, null, 2), "utf8");
+}
+function publicUser(u) { return u ? { id: u.id, email: u.email, plan: u.plan, role: u.role, createdAt: u.createdAt } : null; }
 
 const MONTHS_FR = [
   "janvier","février","mars","avril","mai","juin",
@@ -846,8 +867,174 @@ function retroSavePredictions(db) {
 if (!IS_VERCEL) setInterval(autoUpdate, 60000);
 
 // ═══ ROUTES API ═══
+app.get("/app", (req, res) => res.sendFile(path.join(__dirname, "public", "app.html")));
+app.get("/login", (req, res) => res.sendFile(path.join(__dirname, "public", "login.html")));
+app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "public", "admin.html")));
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.json());
+
+// ── SaaS: auth (mot de passe scrypt, cookie signe HMAC) ──
+const AUTH_SECRET_PATH = getDataPath(".auth_secret");
+function loadAuthSecret() {
+  if (process.env.NACI_AUTH_SECRET) return process.env.NACI_AUTH_SECRET;
+  try {
+    if (fs.existsSync(AUTH_SECRET_PATH)) {
+      const existing = fs.readFileSync(AUTH_SECRET_PATH, "utf8").trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(32).toString("hex");
+    try { fs.writeFileSync(AUTH_SECRET_PATH, generated + "\n", { encoding: "utf8", mode: 0o600 }); } catch (e) {}
+    return generated;
+  } catch (e) {
+    return crypto.randomBytes(32).toString("hex");
+  }
+}
+const AUTH_SECRET = loadAuthSecret();
+const ADMIN_EMAILS = String(process.env.NACI_ADMIN_EMAILS || process.env.NACI_ADMIN_EMAIL || "")
+  .split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
+function roleForEmail(email) { return ADMIN_EMAILS.includes(String(email || "").toLowerCase()) ? "admin" : "user"; }
+function hashPw(pw, salt) {
+  salt = salt || crypto.randomBytes(16).toString("hex");
+  return salt + ":" + crypto.scryptSync(String(pw), salt, 64).toString("hex");
+}
+function verifyPw(pw, stored) {
+  try {
+    const [salt, hash] = String(stored).split(":");
+    const h = crypto.scryptSync(String(pw), salt, 64).toString("hex");
+    return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(h, "hex"));
+  } catch (e) { return false; }
+}
+function signToken(payload) {
+  const part = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto.createHmac("sha256", AUTH_SECRET).update(part).digest("base64url");
+  return part + "." + sig;
+}
+function verifyToken(token) {
+  if (!token) return null;
+  try {
+    const [part, sig] = String(token).split(".");
+    const exp = crypto.createHmac("sha256", AUTH_SECRET).update(part).digest("base64url");
+    if (sig.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(exp))) return null;
+    const p = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+    if (!p.id || (p.exp && p.exp < Date.now())) return null;
+    return p;
+  } catch (e) { return null; }
+}
+function sessionUser(req) {
+  let cookie = req.headers.cookie || "";
+  let raw = "";
+  for (const c of cookie.split(";")) {
+    const eq = c.indexOf("=");
+    if (eq > 0 && c.slice(0, eq).trim() === "naci_session") { try { raw = decodeURIComponent(c.slice(eq + 1).trim()); } catch (e) { raw = c.slice(eq + 1).trim(); } break; }
+  }
+  if (!raw) {
+    const auth = req.headers.authorization || "";
+    if (auth.startsWith("Bearer ")) raw = auth.slice(7).trim();
+  }
+  const p = verifyToken(raw);
+  if (!p) return null;
+  return loadUsers().users.find(u => u.id === p.id) || null;
+}
+function setSession(res, user) {
+  const tok = signToken({ id: user.id, role: user.role, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.append("Set-Cookie", "naci_session=" + encodeURIComponent(tok) + "; HttpOnly; Path=/; Max-Age=604800; SameSite=Lax" + secure);
+}
+function requireUser(req, res) {
+  const u = sessionUser(req);
+  if (!u) { res.status(401).json({ error: "Non connecte" }); return null; }
+  req.user = u;
+  return u;
+}
+function requirePremium(req, res) {
+  const u = sessionUser(req);
+  if (!u) { res.status(401).json({ error: "Non connecte" }); return null; }
+  if (u.plan !== "premium" && u.role !== "admin") { res.status(402).json({ error: "Fonction Premium : passez au plan Premium." }); return null; }
+  req.user = u;
+  return u;
+}
+function requireAdmin(req, res) {
+  const u = sessionUser(req);
+  if (!u) { res.status(401).json({ error: "Non connecte" }); return null; }
+  if (u.role !== "admin") { res.status(403).json({ error: "Admin uniquement" }); return null; }
+  req.user = u;
+  return u;
+}
+const SAAS_GUARDED = ["/api/predictions/", "/api/paires/", "/api/couverture/", "/api/performance", "/api/backtest", "/api/backtest-custom", "/api/train-learn", "/api/train-nn", "/api/save-predictions", "/api/compare-now", "/api/paris-table", "/api/mes-paris", "/api/placer-pari", "/api/supprimer-pari", "/api/learn-state", "/api/historique"];
+app.use((req, res, next) => {
+  if (req.method === "OPTIONS") return next();
+  if (SAAS_GUARDED.some(p => req.path.startsWith(p))) {
+    const u = sessionUser(req);
+    if (!u) return res.status(401).json({ error: "Non connecte" });
+    req.user = u;
+  }
+  next();
+});
+app.post("/api/auth/register", (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.json({ error: "Email invalide" });
+  if (password.length < 8) return res.json({ error: "Mot de passe trop court (8 caracteres minimum)" });
+  const data = loadUsers();
+  if (data.users.some(u => u.email === email)) return res.json({ error: "Un compte existe deja avec cet email" });
+  const user = { id: "u_" + crypto.randomBytes(8).toString("hex"), email, passwordHash: hashPw(password), plan: "free", role: roleForEmail(email), createdAt: new Date().toISOString() };
+  data.users.push(user); saveUsers(data);
+  setSession(res, user);
+  res.json({ success: true, user: publicUser(user) });
+});
+app.post("/api/auth/login", (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  const data = loadUsers();
+  const user = data.users.find(u => u.email === email);
+  if (!user || !verifyPw(password, user.passwordHash)) return res.json({ error: "Email ou mot de passe incorrect" });
+  if (roleForEmail(email) === "admin" && user.role !== "admin") { user.role = "admin"; saveUsers(data); }
+  setSession(res, user);
+  res.json({ success: true, user: publicUser(user) });
+});
+app.post("/api/auth/logout", (req, res) => {
+  res.append("Set-Cookie", "naci_session=; HttpOnly; Path=/; Max-Age=0");
+  res.json({ success: true });
+});
+app.get("/api/auth/me", (req, res) => {
+  const u = sessionUser(req);
+  res.json({ user: u ? publicUser(u) : null });
+});
+app.post("/api/auth/premium", (req, res) => {
+  const u = requireUser(req, res); if (!u) return;
+  const demoAllowed = process.env.NACI_ALLOW_DEMO_PREMIUM === "true" || process.env.NODE_ENV !== "production";
+  if (u.role !== "admin" && !demoAllowed) {
+    return res.status(503).json({ error: "Paiement non configure : activez le Premium via un lien de paiement ou NACI_ALLOW_DEMO_PREMIUM=true." });
+  }
+  const data = loadUsers();
+  const t = data.users.find(x => x.id === u.id);
+  if (!t) return res.json({ error: "Utilisateur introuvable" });
+  t.plan = "premium";
+  saveUsers(data);
+  res.json({ success: true, demo: u.role !== "admin", user: publicUser(t) });
+});
+app.get("/api/admin/users", (req, res) => {
+  const u = requireAdmin(req, res); if (!u) return;
+  const users = loadUsers().users.map(x => publicUser(x));
+  res.json({ users, count: users.length });
+});
+app.post("/api/admin/set-plan", (req, res) => {
+  const u = requireAdmin(req, res); if (!u) return;
+  const id = String(req.body?.id || ""); const plan = req.body?.plan === "premium" ? "premium" : "free";
+  const data = loadUsers();
+  const t = data.users.find(x => x.id === id);
+  if (!t) return res.json({ error: "Utilisateur introuvable" });
+  t.plan = plan; saveUsers(data);
+  res.json({ success: true, user: publicUser(t) });
+});
+app.get("/api/admin/stats", (req, res) => {
+  const u = requireAdmin(req, res); if (!u) return;
+  const users = loadUsers().users;
+  res.json({ users: users.length, premium: users.filter(u => u.plan === "premium").length, free: users.filter(u => u.plan === "free").length });
+});
+
+
+
 
 app.get("/api/status", (req, res) => {
   const db = loadDB();
@@ -856,6 +1043,7 @@ app.get("/api/status", (req, res) => {
 });
 
 app.post("/api/update", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const db = loadDB();
     const now = new Date();
@@ -1004,6 +1192,7 @@ app.get("/api/predictions/:jour", (req, res) => {
 });
 
 app.get("/api/paires/:jour", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const db = loadDB();
   if (db.draws.length === 0) return res.json({ error: "Base vide" });
   const jour = parseInt(req.params.jour);
@@ -1031,6 +1220,7 @@ app.get("/api/paires/:jour", (req, res) => {
 });
 
 app.post("/api/save-predictions", (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { predictions } = req.body;
   if (!predictions || !predictions.length) return res.json({ error: "Pas de prédictions" });
   const history = loadHistory();
@@ -1043,6 +1233,7 @@ app.post("/api/save-predictions", (req, res) => {
 });
 
 app.post("/api/compare-now", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const db = loadDB();
     const now = new Date();
@@ -1104,6 +1295,7 @@ app.get("/api/historique", (req, res) => {
 });
 
 app.get("/api/couverture/:jour", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const db = loadDB();
   if (db.draws.length === 0) return res.json({ error: "Base vide" });
   const jour = parseInt(req.params.jour);
@@ -1350,6 +1542,7 @@ app.post("/api/backtest-custom", (req, res) => {
 });
 
 app.post("/api/train-learn", (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const db = loadDB();
     const stateBefore = loadLearnState();
@@ -1372,6 +1565,7 @@ app.post("/api/train-learn", (req, res) => {
 });
 
 app.post("/api/train-nn", (req, res) => {
+  if (!requireAdmin(req, res)) return;
   try {
     const db = loadDB();
     console.log("[NN] Re-entrainement complet demande...");
@@ -1402,6 +1596,7 @@ app.get("/api/learn-state", (req, res) => {
 });
 
 app.get("/api/performance", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const history = loadHistory();
   const preds = history.predictions.filter(p => p.compared);
   if (preds.length === 0) return res.json({ error: "Aucune comparaison" });
@@ -1597,7 +1792,7 @@ app.get("/api/paris-table", (req, res) => {
 });
 
 app.get("/api/mes-paris", (req, res) => {
-  const data = loadBets();
+  const data = loadBets(req.user.id);
   const db = loadDB();
   // Calculer les resultats pour les paris passes
   for (const bet of data.bets) {
@@ -1624,7 +1819,7 @@ app.get("/api/mes-paris", (req, res) => {
     bet.gain = gain;
     bet.net = gain - (bet.stakeTotal || bet.mise);
   }
-  saveBets(data);
+  saveBets(data, req.user.id);
 
   // Stats globales
   const resolved = data.bets.filter(b => b.resolved);
@@ -1675,10 +1870,10 @@ app.get("/api/mes-paris", (req, res) => {
 
 app.post("/api/mes-paris/budget", (req, res) => {
   const { daily } = req.body || {};
-  const data = loadBets();
+  const data = loadBets(req.user.id);
   data.budget = data.budget || { total: 0, daily: 0 };
   data.budget.daily = Math.max(0, parseInt(daily, 10) || 0);
-  saveBets(data);
+  saveBets(data, req.user.id);
   res.json({ success: true, budget: data.budget });
 });
 
@@ -1690,7 +1885,7 @@ app.post("/api/placer-pari", (req, res) => {
   if (!pari) return res.json({ error: "Type de pari invalide" });
   if (nums.length < pari.pick) return res.json({ error: `Il faut ${pari.pick} numeros pour ${pari.label}` });
 
-  const data = loadBets();
+  const data = loadBets(req.user.id);
   const now = new Date();
   const dateStr = date || `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
   const stakeTotal = betStake(pari, Math.min(nums.length, pari.pick), mise);
@@ -1751,17 +1946,17 @@ app.post("/api/placer-pari", (req, res) => {
     bet.net = gain - stakeTotal;
   }
 
-  saveBets(data);
+  saveBets(data, req.user.id);
   res.json({ success: true, bet });
 });
 
 app.delete("/api/supprimer-pari/:id", (req, res) => {
-  const data = loadBets();
+  const data = loadBets(req.user.id);
   const idx = data.bets.findIndex(b => b.id === req.params.id);
   if (idx < 0) return res.json({ error: "Pari introuvable" });
   const removed = data.bets.splice(idx, 1)[0];
   if (removed.resolved) data.budget.total = Math.max(0, (data.budget.total || 0) - (removed.stakeTotal || removed.mise));
-  saveBets(data);
+  saveBets(data, req.user.id);
   res.json({ success: true });
 });
 

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NACI — Administration</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--green:#22c55e;--green2:#16a34a;--bg:#0a0f0a;--card:#111611;--border:#1f2a1f;--text:#e5e7eb;--text2:#9ca3af;--orange:#f59e0b;--red:#ef4444}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:22px}
+  .wrap{max-width:980px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+  h1{font-size:24px;color:var(--green)}
+  .sub{color:var(--text2);font-size:13px;margin-top:4px}
+  .btn{padding:9px 16px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn:hover{border-color:var(--green)}
+  .btn-primary{background:var(--green2);border-color:var(--green2);color:#fff}
+  .btn-small{padding:6px 10px;font-size:12px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px}
+  .stat .n{font-size:28px;font-weight:800;color:var(--green)}
+  .stat .l{color:var(--text2);font-size:12px;margin-top:3px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;min-width:680px}
+  th,td{padding:11px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:13px;vertical-align:middle}
+  th{color:var(--text2);font-weight:600}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--border)}
+  .badge-premium{color:#111;background:var(--orange);border-color:var(--orange)}
+  .badge-free{color:var(--text2)}
+  .badge-admin{color:var(--green);border-color:var(--green)}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+  .msg{display:none;border-radius:10px;padding:12px 14px;font-size:14px;margin-bottom:16px}
+  .msg.err{background:#2a1215;border:1px solid #5b1f26;color:#fca5a5}
+  .msg.ok{background:#12291a;border:1px solid #1e4d2e;color:#86efac}
+  .empty,.loading{color:var(--text2);text-align:center;padding:28px}
+  .muted{color:var(--text2);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Administration NACI</h1>
+      <div class="sub" id="adminWho">Vérification de l'accès…</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn" href="/app.html">Application</a>
+      <a class="btn" href="/">Page publique</a>
+      <button class="btn" onclick="logout()">Déconnexion</button>
+    </div>
+  </header>
+
+  <div class="msg err" id="errBox"></div>
+  <div class="msg ok" id="okBox"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="n" id="stUsers">—</div><div class="l">Utilisateurs inscrits</div></div>
+    <div class="stat"><div class="n" id="stPremium">—</div><div class="l">Plan Premium</div></div>
+    <div class="stat"><div class="n" id="stFree">—</div><div class="l">Plan Gratuit</div></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
+      <h2 style="font-size:17px">Utilisateurs</h2>
+      <button class="btn btn-small" onclick="loadData()">Rafraîchir</button>
+    </div>
+    <div id="usersBox"><div class="loading">Chargement…</div></div>
+    <p class="muted" style="margin-top:14px">Le passage Premium manuel est utile avant l'intégration d'un prestataire de paiement. Les modifications sont appliquées immédiatement à la session suivante.</p>
+  </div>
+</div>
+
+<script>
+let currentAdmin = null;
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function showErr(t) { const b=document.getElementById('errBox'); b.textContent=t; b.style.display='block'; document.getElementById('okBox').style.display='none'; }
+function showOk(t) { const b=document.getElementById('okBox'); b.textContent=t; b.style.display='block'; document.getElementById('errBox').style.display='none'; }
+function logout() {
+  fetch('/api/auth/logout', { method:'POST', credentials:'same-origin' })
+    .then(() => { window.location.href = '/login.html'; })
+    .catch(() => { window.location.href = '/login.html'; });
+}
+function planBadge(u) {
+  return u.plan === 'premium'
+    ? '<span class="badge badge-premium">Premium</span>'
+    : '<span class="badge badge-free">Gratuit</span>';
+}
+function renderUsers(users) {
+  const box = document.getElementById('usersBox');
+  if (!users || !users.length) { box.innerHTML = '<div class="empty">Aucun utilisateur pour le moment.</div>'; return; }
+  let h = '<table><thead><tr><th>Email</th><th>Plan</th><th>Rôle</th><th>Inscription</th><th>Actions</th></tr></thead><tbody>';
+  users.forEach(u => {
+    const date = u.createdAt ? new Date(u.createdAt).toLocaleDateString('fr-FR') : '—';
+    const isSelf = currentAdmin && u.id === currentAdmin.id;
+    h += '<tr><td>' + esc(u.email) + '</td><td>' + planBadge(u) + '</td><td>' +
+      (u.role === 'admin' ? '<span class="badge badge-admin">Admin</span>' : '<span class="muted">Utilisateur</span>') +
+      '</td><td class="muted">' + esc(date) + '</td><td><div class="actions">' +
+      '<button class="btn btn-small" ' + (u.plan === 'premium' || isSelf ? 'disabled style="opacity:.45;cursor:not-allowed"' : '') + ' onclick="setPlan(\'' + esc(u.id) + '\',\'premium\')">Premium</button>' +
+      '<button class="btn btn-small" ' + (u.plan === 'free' || isSelf ? 'disabled style="opacity:.45;cursor:not-allowed"' : '') + ' onclick="setPlan(\'' + esc(u.id) + '\',\'free\')">Gratuit</button>' +
+      '</div></td></tr>';
+  });
+  h += '</tbody></table>';
+  box.innerHTML = h;
+}
+function loadData() {
+  document.getElementById('errBox').style.display = 'none';
+  Promise.all([
+    fetch('/api/admin/stats', { credentials:'same-origin' }).then(r => r.json()),
+    fetch('/api/admin/users', { credentials:'same-origin' }).then(r => r.json())
+  ]).then(([stats, usersData]) => {
+    if (stats.error) { showErr(stats.error); return; }
+    if (usersData.error) { showErr(usersData.error); return; }
+    document.getElementById('stUsers').textContent = stats.users;
+    document.getElementById('stPremium').textContent = stats.premium;
+    document.getElementById('stFree').textContent = stats.free;
+    renderUsers(usersData.users);
+  }).catch(() => showErr('Erreur réseau lors du chargement des utilisateurs.'));
+}
+function setPlan(id, plan) {
+  fetch('/api/admin/set-plan', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    credentials:'same-origin',
+    body: JSON.stringify({ id, plan })
+  }).then(r => r.json()).then(d => {
+    if (d.error) { showErr(d.error); return; }
+    showOk('Plan mis à jour pour ' + d.user.email + ' : ' + d.user.plan + '.');
+    loadData();
+  }).catch(() => showErr('Erreur réseau lors de la mise à jour du plan.'));
+}
+fetch('/api/auth/me', { credentials:'same-origin' }).then(r => r.json()).then(d => {
+  currentAdmin = d.user || null;
+  if (!currentAdmin) { window.location.href = '/login.html'; return; }
+  if (currentAdmin.role !== 'admin') {
+    document.getElementById('adminWho').textContent = 'Accès réservé aux administrateurs.';
+    document.getElementById('usersBox').innerHTML = '<div class="empty">Votre compte (' + esc(currentAdmin.email) + ') n\'a pas le rôle administrateur.</div>';
+    return;
+  }
+  document.getElementById('adminWho').textContent = 'Connecté en tant que ' + currentAdmin.email;
+  loadData();
+}).catch(() => { window.location.href = '/login.html'; });
+</script>
+</body>
+</html>

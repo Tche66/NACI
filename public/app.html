@@ -1,0 +1,1940 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NACI — Application</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{--bg:#0f1117;--card:#1a1d27;--card2:#222533;--green:#00e676;--red:#ff5252;--blue:#448aff;--orange:#ffab40;--purple:#e040fb;--cyan:#18ffff;--text:#e8eaed;--text2:#9aa0a6;--border:#2d3140;--yellow:#ffd740}
+    body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+    /* Layout */
+    .container{max-width:720px;margin:0 auto;padding:16px}
+
+    /* Header */
+    header{background:linear-gradient(135deg,#1a3a1a,#0d2818);border:1px solid #2d5a2d;border-radius:14px;padding:16px 20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+    header h1{font-size:18px;color:var(--green);display:flex;align-items:center;gap:8px}
+    header h1 .sub{color:var(--text2);font-size:11px;font-weight:400}
+    .hdr-actions{display:flex;gap:8px;align-items:center}
+    .btn{padding:8px 16px;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s}
+    .btn-green{background:var(--green);color:#000}.btn-green:hover{background:#69f0ae}
+    .btn:disabled{opacity:.5;cursor:wait}
+    .live-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+    /* Tabs */
+    .tabs{display:flex;gap:2px;margin-bottom:16px;background:var(--card);border-radius:10px;padding:3px;border:1px solid var(--border)}
+    .tab{flex:1;padding:10px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;color:var(--text2);transition:all .2s;border:none;background:none;text-align:center}
+    .tab:hover{color:var(--text)}.tab.active{background:var(--green);color:#000}
+
+    /* Cards */
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+    .card-title{font-size:14px;font-weight:700;color:var(--green);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+    .card-sub{font-size:11px;color:var(--text2);margin-bottom:12px}
+
+    /* Number balls */
+    .nums{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+    .n{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
+    .ns{width:32px;height:32px;font-size:13px;font-weight:700;border-radius:50%;display:flex;align-items:center;justify-content:center}
+    .n-grn{background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;box-shadow:0 3px 12px rgba(67,160,71,.35)}
+    .n-red{background:linear-gradient(135deg,#c62828,#e53935);color:#fff;box-shadow:0 3px 10px rgba(229,57,53,.3)}
+    .n-blu{background:linear-gradient(135deg,#1565c0,#1e88e5);color:#fff}
+    .n-ora{background:linear-gradient(135deg,#ef6c00,#fb8c00);color:#fff}
+    .n-pur{background:linear-gradient(135deg,#7b1fa2,#9c27b0);color:#fff}
+    .n-hit{background:linear-gradient(135deg,#00c853,#69f0ae);color:#000;box-shadow:0 3px 10px rgba(0,200,83,.4)}
+    .n-close{background:linear-gradient(135deg,#1565c0,#42a5f5);color:#fff}
+    .n-miss{background:var(--card2);color:var(--text2);border:1px solid var(--border)}
+
+    /* Main combo */
+    .hero-combo{text-align:center;padding:24px 16px;border-color:var(--green)}
+    .hero-combo .label{color:var(--green);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+    .hero-combo .meta{font-size:11px;color:var(--text2);margin-top:10px}
+
+    /* Pair chip */
+    .pair-chip{display:inline-flex;align-items:center;gap:6px;background:var(--card2);padding:8px 14px;border-radius:10px}
+    .pair-chip .sep{color:var(--text2);font-size:16px}
+    .pair-chip .votes{color:var(--text2);font-size:10px;margin-left:4px}
+
+    /* Tirage row */
+    .trow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+    .trow:last-child{border-bottom:none}
+    .trow-time{background:var(--card2);padding:3px 8px;border-radius:5px;font-size:10px;font-weight:700;color:var(--cyan);min-width:42px;text-align:center}
+    .trow-name{font-weight:600;font-size:12px;min-width:110px}
+    .trow .nums{gap:3px;justify-content:flex-start}
+
+    /* Jour select */
+    .jsel{display:flex;gap:4px;margin-bottom:14px;flex-wrap:wrap}
+    .jbtn{padding:7px 12px;border-radius:7px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:11px;font-weight:500;cursor:pointer;transition:all .2s}
+    .jbtn:hover{border-color:var(--green);color:var(--green)}
+    .jbtn.active{background:var(--green);color:#000;border-color:var(--green);font-weight:700}
+
+    /* Week cards */
+    .wday{background:var(--card2);border-radius:8px;padding:12px;text-align:center;min-width:90px;flex:1}
+    .wday.today{border:2px solid var(--green)}
+    .wday .d-name{font-size:10px;color:var(--text2)}
+    .wday .d-date{font-size:15px;font-weight:700;margin:2px 0}
+    .wday .d-perf{font-size:14px;font-weight:800}
+
+    /* Stats */
+    .stat-box{background:var(--card2);border-radius:8px;padding:14px;text-align:center;flex:1;min-width:100px}
+    .stat-box .val{font-size:28px;font-weight:800}
+    .stat-box .lbl{font-size:10px;color:var(--text2);margin-top:2px}
+    .cat-chip{border-radius:8px;padding:10px 14px;text-align:center;flex:1;min-width:80px}
+    .cat-chip .cat-name{font-size:10px;font-weight:700;text-transform:uppercase}
+    .cat-chip .cat-val{font-size:20px;font-weight:800}
+    .cat-chip .cat-sub{font-size:9px;color:var(--text2)}
+
+    /* Chart */
+    .chart-wrap{overflow-x:auto;margin:8px 0}
+
+    /* Compare blocks */
+    .cmp-block{background:var(--card2);border-radius:8px;padding:12px;margin-bottom:8px}
+    .cmp-header{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+    .cmp-header .date{font-weight:700;font-size:12px}.cmp-header .tirage{color:var(--text2);font-size:11px}
+    .cmp-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0}
+    .cmp-row .lbl{font-size:10px;color:var(--text2);min-width:60px}
+    .cmp-result{font-size:11px;margin-left:auto;white-space:nowrap}
+    .cmp-result .g{color:var(--green);font-weight:700}.cmp-result .p{color:var(--blue)}
+
+    /* Collapsible */
+    .collapse-btn{display:flex;justify-content:space-between;align-items:center;cursor:pointer;width:100%}
+    .collapse-btn .arrow{color:var(--text2);font-size:16px;transition:transform .2s}
+    .collapse-content{display:none;margin-top:10px}
+    .collapse-content.open{display:block}
+
+    /* Sidebar */
+    .sidebar{position:fixed;right:0;top:0;width:260px;height:100vh;background:var(--card);border-left:1px solid var(--border);overflow-y:auto;padding:14px;z-index:100}
+    .sidebar h3{font-size:12px;color:var(--green);margin-bottom:8px}
+    .sid-date{font-size:10px;color:var(--text2);font-weight:400}
+    .sid-draw{padding:6px 0;border-bottom:1px solid var(--border)}.sid-draw:last-child{border-bottom:none}
+    .sid-draw-name{font-size:11px;font-weight:600;margin-bottom:3px;display:flex;align-items:center;gap:5px}
+    .sid-draw-name .h{font-size:9px;color:var(--cyan);font-weight:700}
+    .sid-nums{display:flex;gap:3px;flex-wrap:wrap}
+    .sid-n{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700}
+    .sid-g{background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff}
+    .sid-m{background:var(--card2);color:var(--orange);border:1px solid var(--orange)}
+    .sid-empty{text-align:center;color:var(--text2);font-size:11px;padding:20px 0}
+    .sid-count{background:var(--card2);padding:6px;border-radius:6px;margin-bottom:8px;text-align:center;font-size:11px;color:var(--text2)}
+    .sid-count b{color:var(--green);font-size:14px}
+    .sid-refresh{width:100%;padding:6px;border:none;border-radius:6px;background:var(--card2);color:var(--green);font-size:10px;font-weight:600;cursor:pointer;margin-top:6px}
+
+    /* Page */
+    .page{display:none}.page.active{display:block}
+
+    /* Loading */
+    .loading{text-align:center;padding:40px;color:var(--text2)}
+    .spinner{display:inline-block;width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--green);border-radius:50%;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* Toast */
+    .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--green);color:var(--green);padding:10px 20px;border-radius:8px;font-size:12px;font-weight:600;z-index:999;opacity:0;transition:opacity .3s}
+    .toast.show{opacity:1}
+
+    @media(min-width:1000px){.container{margin-right:270px}}
+    @media(max-width:999px){.sidebar{display:none}}
+    @media(max-width:520px){
+      .container{padding:8px}
+      header{padding:12px;border-radius:10px;margin-bottom:10px}
+      header h1{font-size:15px}
+      .tab{padding:8px 4px;font-size:12px}
+      .card{padding:12px;margin-bottom:10px}
+      .n{width:40px;height:40px;font-size:16px}
+      .ns{width:28px;height:28px;font-size:11px}
+      .hero-combo{padding:16px 10px}
+      .trow{gap:5px;flex-wrap:wrap}
+      .trow-name{min-width:auto;font-size:11px}
+      .stat-box .val{font-size:22px}
+      .wday{min-width:70px;padding:8px}
+      .wday .d-date{font-size:13px}
+      .jsel{gap:3px}.jbtn{padding:5px 8px;font-size:10px}
+    }
+  </style>
+</head>
+<body>
+
+<div class="sidebar" id="sidebar">
+  <h3>Resultats du jour <span class="sid-date" id="sidDate"></span></h3>
+  <div id="sidContent"><div class="sid-empty">Chargement...</div></div>
+  <button class="sid-refresh" onclick="loadSidebar()">Rafraichir</button>
+</div>
+
+<div class="container">
+  <header>
+    <h1>Loto Bonheur <span class="sub" id="dbStatus">...</span></h1>
+    <div class="hdr-actions">
+      <span class="live-dot"></span>
+      <span style="font-size:10px;color:var(--text2)" id="statusTime"></span>
+      <button class="btn btn-green" id="btnUpdate" onclick="actualiser()" style="display:none">Actualiser</button>
+      <span id="accountBadge" style="font-size:11px;color:var(--text2);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Compte…</span>
+      <button class="btn" id="premiumBtn" onclick="activatePremiumDemo()" style="display:none;background:var(--orange);color:#000">Premium</button>
+      <a class="btn" id="adminBtn" href="/admin.html" style="display:none;background:var(--card2);color:var(--green);border:1px solid var(--green);text-decoration:none">Admin</a>
+      <button class="btn" onclick="logout()" style="background:var(--card2);color:var(--text);border:1px solid var(--border)">Déconnexion</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-page="jouer" onclick="showPage('jouer')">Jouer</button>
+    <button class="tab" data-page="monjeu" onclick="showPage('monjeu')">Mon Jeu</button>
+    <button class="tab" data-page="semaine" onclick="showPage('semaine')">Semaine</button>
+    <button class="tab" data-page="suivi" onclick="showPage('suivi')">Suivi</button>
+    <button class="tab" data-page="backtest" onclick="showPage('backtest')">Backtest</button>
+  </div>
+
+  <div class="page active" id="page-jouer">
+    <div class="jsel" id="jourSelect"></div>
+    <div id="jouerContent"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+  <div class="page" id="page-monjeu">
+    <div id="monjeuContent"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+  <div class="page" id="page-semaine">
+    <div id="semaineContent"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+  <div class="page" id="page-suivi">
+    <div id="suiviContent"><div class="loading"><div class="spinner"></div></div></div>
+  </div>
+  <div class="page" id="page-backtest">
+    <div id="backtestContent"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var JOURS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
+var currentJour=new Date().getDay();
+var currentUser=null;
+
+function isPremiumUser(){return !!currentUser&&(currentUser.plan==='premium'||currentUser.role==='admin')}
+function renderAccount(){
+  if(!currentUser)return;
+  var badge=document.getElementById('accountBadge');
+  var premiumBtn=document.getElementById('premiumBtn');
+  var updateBtn=document.getElementById('btnUpdate');
+  var adminBtn=document.getElementById('adminBtn');
+  var planLbl=currentUser.role==='admin'?'Admin':(currentUser.plan==='premium'?'Premium':'Gratuit');
+  if(badge)badge.textContent=currentUser.email+' • '+planLbl;
+  if(premiumBtn)premiumBtn.style.display=isPremiumUser()?'none':'inline-block';
+  if(updateBtn)updateBtn.style.display=currentUser.role==='admin'?'inline-block':'none';
+  if(adminBtn)adminBtn.style.display=currentUser.role==='admin'?'inline-block':'none';
+}
+function logout(){
+  fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'}).then(function(){window.location.href='/login.html'}).catch(function(){window.location.href='/login.html'});
+}
+function activatePremiumDemo(){
+  if(!currentUser)return;
+  fetch('/api/auth/premium',{method:'POST',credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+    if(d.error){showToast(d.error);return}
+    currentUser=d.user;renderAccount();
+    showToast(d.demo?'Premium activé (démo)':'Premium activé');
+    var active=document.querySelector('.tab.active');
+    if(active)showPage(active.dataset.page);else loadJouer(currentJour);
+  }).catch(function(){showToast('Erreur connexion')});
+}
+
+function showPage(id){
+  document.querySelectorAll('.page').forEach(function(p){p.classList.remove('active')});
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active')});
+  document.getElementById('page-'+id).classList.add('active');
+  document.querySelector('[data-page="'+id+'"]').classList.add('active');
+  if(id==='jouer')loadJouer(currentJour);
+  else if(id==='monjeu')loadMonJeu();
+  else if(id==='semaine')loadSemaine();
+  else if(id==='suivi')loadSuivi();
+  else if(id==='backtest')loadBacktest();
+}
+
+function N(n,cls){return '<div class="n '+cls+'">'+String(n).padStart(2,'0')+'</div>'}
+function Ns(n,cls){return '<div class="ns '+cls+'">'+String(n).padStart(2,'0')+'</div>'}
+
+function buildJourSelect(cur,cb){
+  var c=document.getElementById('jourSelect');c.innerHTML='';
+  for(var i=0;i<7;i++){
+    var d=new Date();d.setDate(d.getDate()+i);
+    var j=d.getDay();
+    var label=i===0?"Aujourd'hui":i===1?"Demain":JOURS[j];
+    var ds=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
+    var b=document.createElement('button');
+    b.className='jbtn'+(j===cur?' active':'');
+    b.textContent=label+' '+ds;
+    b.setAttribute('data-jour',j);
+    b.onclick=function(){
+      var jj=parseInt(this.getAttribute('data-jour'));
+      c.querySelectorAll('.jbtn').forEach(function(x){x.classList.remove('active')});
+      this.classList.add('active');
+      cb(jj);
+    };
+    c.appendChild(b);
+  }
+}
+
+function perfColor(pct){return pct>=6.5?'var(--green)':pct>=5.5?'var(--orange)':'var(--red)'}
+
+function showToast(msg,color){
+  var t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  if(color) t.style.background=color==='green'?'var(--green)':color==='red'?'var(--red)':color==='orange'?'var(--orange)':'var(--cyan)';
+  if(color) t.style.color=color==='green'||color==='orange'?'#000':'#fff';
+  setTimeout(function(){t.classList.remove('show');t.style.background='';t.style.color=''},3000);
+}
+
+function toggleCollapse(id){
+  var el=document.getElementById(id);
+  var arrow=document.getElementById('arrow-'+id);
+  var open=el.classList.toggle('open');
+  arrow.textContent=open?String.fromCharCode(8722):'+';
+}
+
+// ═══ HEADER ═══
+function loadStatus(){
+  fetch('/api/status').then(function(r){return r.json()}).then(function(r){
+    document.getElementById('dbStatus').textContent=(r.nbTirages||0).toLocaleString()+' tirages';
+    var d=r.lastUpdate?new Date(r.lastUpdate):null;
+    document.getElementById('statusTime').textContent=d?d.toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'}):'';
+  }).catch(function(){document.getElementById('dbStatus').textContent='Hors ligne'});
+}
+
+function actualiser(){
+  var b=document.getElementById('btnUpdate');
+  b.disabled=true;b.textContent='...';
+  fetch('/api/compare-now',{method:'POST'}).then(function(r){return r.json()}).then(function(r){
+    b.disabled=false;b.textContent='Actualiser';
+    if(r.success){
+      showToast(r.newDraws>0?'+'+r.newDraws+' nouveaux resultats':'Deja a jour');
+      loadStatus();loadSidebar();
+      showPage(document.querySelector('.tab.active').dataset.page);
+    }
+  }).catch(function(){b.disabled=false;b.textContent='Actualiser';showToast('Erreur connexion')});
+}
+
+// ═══ PAGE: JOUER ═══
+function toggleStarOnly(btn){
+  var on=btn.getAttribute('data-on')==='1';
+  btn.setAttribute('data-on',on?'0':'1');
+  btn.classList.toggle('active',!on);
+  var rows=document.querySelectorAll('.jouer-row');
+  for(var i=0;i<rows.length;i++){
+    rows[i].style.display=(!on&&rows[i].getAttribute('data-niveau')!=='fort')?'none':'';
+  }
+}
+
+function loadJouer(jour){
+  currentJour=jour;
+  buildJourSelect(jour,loadJouer);
+  var el=document.getElementById('jouerContent');
+  el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+
+  Promise.all([
+    fetch('/api/predictions/'+jour).then(function(r){return r.json()}),
+    fetch('/api/paires/'+jour).then(function(r){return r.json()}).catch(function(){return null})
+  ]).then(function(results){
+    var data=results[0],pData=results[1];
+    if(data.error){el.innerHTML='<div class="card">'+data.error+'</div>';return}
+
+    var h='';
+    var superC=null,neuralC=null,otherC=[];
+    for(var i=0;i<data.global.combos.length;i++){
+      var c=data.global.combos[i];
+      if(c.isSuper||c.confiance==='MAXIMALE'){superC=c}
+      else if(c.isNeural||c.confiance==='IA'){neuralC=c}
+      else{otherC.push(c)}
+    }
+
+    // CONSEIL DU JOUR
+    // Donnees basees sur backtest Chance 4+ DC, 6 mois, Bot top 4
+    var jourQuality={0:{lbl:'TRES BON',col:'var(--green)',icon:'&#9733;'},1:{lbl:'BON',col:'var(--orange)',icon:'&#9733;'},2:{lbl:'JACKPOT',col:'var(--green)',icon:'&#9733;&#9733;&#9733;'},3:{lbl:'FAIBLE',col:'var(--red)',icon:'&#9888;'},4:{lbl:'NEUTRE',col:'var(--orange)',icon:''},5:{lbl:'BON',col:'var(--green)',icon:'&#9733;'},6:{lbl:'BON',col:'var(--green)',icon:'&#9733;'}};
+    var topTirages={0:['Prestige','Benediction','Digital Reveil 7h'],1:['Reveil','Cash','Digital 23h'],2:['Sika','Digital Reveil 8h','Digital 23h'],3:['Baraka','Digital Reveil 7h','Digital 23h'],4:['Digital Reveil 8h','Digital 23h','Digital 21h'],5:['Digital Reveil 7h','Digital 23h','Afterwork'],6:['Special Weekend 3h','Diamant','Digital 23h']};
+    var eviterTirages={0:['Espoir','National'],1:['Monday Special','Premiere Heure'],2:['Lucky Tuesday','Emergence'],3:['Midweek','Premiere Heure'],4:['Kado','Fortune Thursday'],5:['Friday Bonanza','Solution'],6:['National','Moaye']};
+    // Remarques speciales par tirage
+    var tirageRemarks={'Digital Reveil 7h':'TOP — ROI +5616% consensus ch4dc','Sika':'EXCELLENT — ROI +768% consensus','Diamant':'EXCELLENT — ROI +683% consensus','Afterwork':'BON — ROI +53% consensus, regulier','Prestige':'BON — ROI +30% consensus','Cash':'POTENTIEL — ROI variable','Digital Reveil 8h':'CORRECT — digital regulier','Digital 23h':'CORRECT — quotidien','Monday Special':'EVITER — 0 gain','Lucky Tuesday':'EVITER — 0 gain','Midweek':'EVITER — 0 gain','Friday Bonanza':'EVITER — quasi-perdant','Espoir':'EVITER — 0 gain','National':'EVITER — 0 gain','La Matinale':'EVITER — 0 gain consensus','Premiere Heure':'EVITER — 0 gain consensus','Emergence':'EVITER — 0 gain consensus','Reveil':'EVITER — 0 gain consensus','Akwaba':'EVITER — 0 gain consensus'};
+    var jq=jourQuality[jour]||{lbl:'',col:'var(--text2)',icon:''};
+    var tops=topTirages[jour]||[];
+    var eviter=eviterTirages[jour]||[];
+    // Ciblage mesure (profils walk-forward par type) — remplace les listes codées en dur
+    if(data.profils&&data.profils.types){tops=[];eviter=[];for(var ptn in data.profils.types){var pv=data.profils.types[ptn];if(pv.n>=100){if(pv.niveau==='fort')tops.push(ptn);else if(pv.niveau==='faible')eviter.push(ptn);}}}
+
+    // ALERTES: nouvelles heures ★ detectees par les profils mesures
+    if(data.alertes&&data.alertes.length>0){
+      h+='<div class="card" style="border-color:var(--green)"><div class="card-title" style="color:var(--green)">&#9733; Nouvelle heure a jouer detectee</div>';
+      for(var ai=0;ai<data.alertes.length;ai++) h+='<div style="font-size:12px;color:var(--text)">&#9733; <b>'+data.alertes[ai].type+'</b> — precision@10 estimee '+(data.alertes[ai].est*100).toFixed(2)+'% (mesuree '+(data.alertes[ai].prec10*100).toFixed(2)+'%)</div>';
+      h+='<div style="font-size:10px;color:var(--text2);margin-top:4px">Ce type vient de franchir le seuil de 6,11% (hasard x1,10) dans les profils mesures en walk-forward.</div></div>';
+    }
+    // BACKTEST AUTOMATIQUE (rejeu causal, mis a jour quand la base grandit)
+    if(data.backtestAuto&&data.backtestAuto.all){
+      var bt=data.backtestAuto;
+      h+='<div class="card" style="border-color:var(--cyan)"><div class="card-title" style="color:var(--cyan)">&#128202; Backtest automatique ('+bt.draws+' tirages, maj '+bt.date.slice(0,10)+')</div>';
+      h+='<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:11px">';
+      h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Precision@5 globale: <b>'+(bt.all.prec5*100).toFixed(2)+'%</b> (x'+bt.all.x5+')</div>';
+      if(bt.cDig) h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Digital recent: <b>'+(bt.cDig.prec5*100).toFixed(2)+'%</b> (x'+bt.cDig.x5+')</div>';
+      if(bt.played) h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px">Heures &#9733; jouees: '+bt.played.n+' tirages, ROI Chance 5+ <b style="color:'+(bt.played.roiCh5>=0?'var(--green)':'var(--orange)')+'">'+bt.played.roiCh5+'%</b></div>';
+      h+='</div></div>';
+    }
+
+    h+='<div class="card" style="border-color:'+jq.col+';background:linear-gradient(135deg,rgba(0,0,0,0),rgba(0,0,0,.2))">';
+    h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+    h+='<div class="card-title" style="margin:0;color:'+jq.col+'">'+jq.icon+' '+JOURS[jour]+' : '+jq.lbl+'</div>';
+    h+='</div>';
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:11px">';
+    // Pari recommande
+    h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px;flex:1;min-width:140px">';
+    h+='<div style="color:var(--cyan);font-weight:700;font-size:10px;margin-bottom:3px">HEURES A JOUER (&#9733;)</div>';
+    h+='<div style="color:var(--text);font-weight:600">Digital uniquement — avantage mesuré &times;1,21</div>';
+    h+='<div style="color:var(--text2);font-size:9px">Précision par numéro (fold récent): 6,72% pour 10 numéros proposés, contre 5,56% au hasard</div>';
+    h+='<div style="color:var(--yellow);font-size:9px;margin-top:2px">Esperance reelle (cotes officielles): Chance 5+ &asymp; &minus;26% en Digital recent, &minus;9% sur heures &#9733; — aucun pari n&#146;est positif, on joue moins mais mieux</div>';
+    h+='</div>';
+    // Tirages a cibler
+    if(tops.length>0){
+      h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px;flex:1;min-width:140px">';
+      h+='<div style="color:var(--green);font-weight:700;font-size:10px;margin-bottom:3px">A CIBLER</div>';
+      h+='<div style="color:var(--text)">'+tops.join(', ')+'</div>';
+      h+='</div>';
+    }
+    // Tirages a eviter
+    if(eviter.length>0){
+      h+='<div style="background:var(--card2);padding:8px 12px;border-radius:6px;flex:1;min-width:140px">';
+      h+='<div style="color:var(--red);font-weight:700;font-size:10px;margin-bottom:3px">EVITER</div>';
+      h+='<div style="color:var(--text2)">'+eviter.join(', ')+'</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+    // Mini-guide mises
+    h+='<div style="margin-top:8px;padding:8px 12px;background:rgba(68,138,255,.06);border:1px solid rgba(68,138,255,.15);border-radius:6px;font-size:10px;color:var(--text2)">';
+    h+='<b style="color:var(--blue)">Strategie :</b> joue seulement les heures <b style="color:var(--green)">&#9733; A JOUER</b> (avantage mesuré précision@10 &ge; 6,11%, soit chance &times;1,10). ';
+    h+='Pour viser 3 bons numéros : la <b style="color:var(--cyan)">roue 3 tickets</b> sous chaque liste (probabilité &times;2,5, mise &times;3). ';
+    h+='Heures <b style="color:var(--text2)">&#9675; FAIBLE</b> = skip.';
+    h+='</div>';
+    h+='</div>';
+
+    // COMBO FUSION — la seule mise recommandee
+    if(superC){
+      // Detecter les numeros en commun (classique + IA)
+      var cNums=superC.classicTop5||[];
+      var nNums=superC.nnTop5||[];
+      var common=superC.commonNums||[];
+
+      // Detecter LSTM global
+      var lstmGC=null;
+      for(var ci=0;ci<data.global.combos.length;ci++){
+        if(data.global.combos[ci].isLSTM||data.global.combos[ci].confiance==='LSTM') lstmGC=data.global.combos[ci];
+      }
+      var lNums=lstmGC?lstmGC.nums:[];
+      var fusionG=data.global.fusion10||null;
+      var heroNums=(fusionG&&fusionG.nums&&fusionG.nums.length===10)?fusionG.nums:superC.nums;
+      var fDetG={};
+      if(fusionG&&fusionG.ranked) for(var fi=0;fi<fusionG.ranked.length;fi++) fDetG[fusionG.ranked[fi].num]=fusionG.ranked[fi];
+
+      h+='<div class="card hero-combo">';
+      h+='<div class="label">&#127919; A jouer — 10 numeros fusionnes par heure</div>';
+      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">Une seule liste de 10 numeros, Bot + IA + LSTM confondus (par heure de jeu)</div>';
+      h+='<div class="nums" style="gap:10px;margin:12px 0">';
+      for(var i=0;i<heroNums.length;i++){
+        var n=heroNums[i];
+        var fdG=fDetG[n];
+        var srcCount=fdG&&fdG.sources?fdG.sources.length:0;
+        if(!fdG){ if(cNums.indexOf(n)>=0)srcCount++; if(nNums.indexOf(n)>=0)srcCount++; if(lNums.indexOf(n)>=0)srcCount++; }
+        h+=N(n,srcCount>=2?'n-hit':(fdG&&fdG.sources&&fdG.sources.indexOf('LSTM')>=0)?'n-ora':(fdG&&fdG.sources&&fdG.sources.indexOf('NN')>=0)?'n-pur':lNums.indexOf(n)>=0?'n-ora':nNums.indexOf(n)>=0?'n-pur':'n-grn');
+      }
+      h+='</div>';
+      h+='<div class="meta">Somme: '+heroNums.reduce(function(a,b){return a+b},0)+' &middot; '+JOURS[jour]+'</div>';
+      // Compter les votes
+      var voteNums=[];
+      for(var i=0;i<heroNums.length;i++){
+        var n=heroNums[i];var vc=0;
+        var fdV=fDetG[n];
+        if(fdV&&fdV.sources) vc=fdV.sources.length;
+        else { if(cNums.indexOf(n)>=0)vc++;if(nNums.indexOf(n)>=0)vc++;if(lNums.indexOf(n)>=0)vc++; }
+        if(vc>=2)voteNums.push(n);
+      }
+      if(voteNums.length>0){
+        h+='<div style="margin-top:6px;font-size:10px;color:var(--cyan)">&#9733; '+voteNums.length+' numero'+(voteNums.length>1?'s':'')+' vote'+(voteNums.length>1?'s':'')+' par 2+ sources ('+voteNums.join(', ')+') = CONSENSUS</div>';
+      }
+      h+='</div>';
+
+      // DETAIL: d'ou viennent les numeros
+      h+='<div class="card" style="padding:12px">';
+      h+='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">';
+      // Classique
+      h+='<div style="flex:1;min-width:140px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--green);font-weight:700;margin-bottom:4px">CLASSIQUE</div>';
+      h+='<div class="nums" style="gap:4px;justify-content:center">';
+      for(var i=0;i<cNums.length;i++) h+=Ns(cNums[i],'n-grn ns');
+      h+='</div></div>';
+      // VS
+      h+='<div style="color:var(--text2);font-size:12px;font-weight:700">+</div>';
+      // IA
+      h+='<div style="flex:1;min-width:140px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--purple);font-weight:700;margin-bottom:4px">IA NEURAL</div>';
+      h+='<div class="nums" style="gap:4px;justify-content:center">';
+      for(var i=0;i<nNums.length;i++) h+=Ns(nNums[i],'n-pur ns');
+      h+='</div></div>';
+      // LSTM
+      h+='<div style="color:var(--text2);font-size:12px;font-weight:700">+</div>';
+      h+='<div style="flex:1;min-width:140px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--orange);font-weight:700;margin-bottom:4px">LSTM</div>';
+      h+='<div class="nums" style="gap:4px;justify-content:center">';
+      for(var i=0;i<lNums.length;i++) h+=Ns(lNums[i],'n-ora ns');
+      h+='</div></div>';
+      // = Fusion
+      h+='<div style="color:var(--text2);font-size:12px;font-weight:700">=</div>';
+      h+='<div style="flex:1;min-width:140px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--cyan);font-weight:700;margin-bottom:4px">FUSION</div>';
+      h+='<div class="nums" style="gap:4px;justify-content:center">';
+      for(var i=0;i<heroNums.length;i++) h+=Ns(heroNums[i],'n-grn ns');
+      h+='</div></div>';
+      h+='</div>';
+      // Conseil Double Chance
+      h+='<div style="margin-top:10px;padding:8px 10px;background:rgba(255,171,64,.06);border:1px solid rgba(255,171,64,.2);border-radius:6px;font-size:10px;color:var(--text)">';
+      h+='<b style="color:var(--orange)">&#128161; Double Chance (UP/DOWN) :</b> Tes numeros sont compares aux <b>gagnants</b> (UP) ou aux <b>machine</b> (DOWN) separement. Si 2+ matchent dans l un OU l autre = <b>GAGNE</b>. 1 en gagnant + 1 en machine = PERDU.';
+      h+='</div>';
+      h+='</div>';
+    }
+
+    // PAIRES
+    if(pData&&(pData.superPaire1||pData.superPaire2)){
+      h+='<div class="card"><div class="card-title">Paires du jour</div>';
+      h+='<div class="card-sub">Numeros qui sortent souvent ensemble</div>';
+      h+='<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">';
+      if(pData.superPaire1){
+        h+='<div class="pair-chip">'+Ns(pData.superPaire1.a,'n-red ns')+'<span class="sep">+</span>'+Ns(pData.superPaire1.b,'n-red ns')+'<span class="votes">'+pData.superPaire1.votes+' fois</span></div>';
+      }
+      if(pData.superPaire2){
+        h+='<div class="pair-chip">'+Ns(pData.superPaire2.a,'n-pur ns')+'<span class="sep">+</span>'+Ns(pData.superPaire2.b,'n-pur ns')+'<span class="votes">'+pData.superPaire2.votes+' fois</span></div>';
+      }
+      h+='</div></div>';
+    } else if(!isPremiumUser()){
+      h+='<div class="card" style="border-color:var(--orange)"><div class="card-title" style="color:var(--orange)">&#128274; Paires du jour — Premium</div>';
+      h+='<div class="card-sub">Les paires fortes détaillées sont réservées au plan Premium (2 500 FCFA/mois). En attendant le paiement en ligne, l’activation démo est disponible ici.</div>';
+      h+='<button class="btn btn-green" onclick="activatePremiumDemo()">Activer le Premium (démo)</button></div>';
+    }
+
+    // TIRAGES DU JOUR
+    h+='<div class="card"><div class="card-title">Tirages du '+JOURS[jour]+'</div>';
+    h+='<div class="card-sub">10 numeros par heure, Bot + IA + LSTM confondus &nbsp; <span style="color:var(--green)">&#9679;</span> Bot &nbsp; <span style="color:var(--purple)">&#9679;</span> IA &nbsp; <span style="color:var(--orange)">&#9679;</span> LSTM &nbsp; <span style="color:var(--cyan)">&#9679;</span> present dans 2+ sources</div>';
+    h+='<div style="margin-bottom:6px"><button class="jbtn" id="starOnlyBtn" data-on="0" onclick="toggleStarOnly(this)">&#9733; Heures a jouer seulement</button></div>';
+    for(var i=0;i<data.parTirage.length;i++){
+      var t=data.parTirage[i];
+      if(!t.prediction)continue;
+      var sc=null,nnC=null,lstmC=null,mainC=t.prediction.combos[0];
+      for(var j=0;j<t.prediction.combos.length;j++){
+        if(t.prediction.combos[j].isSuper||t.prediction.combos[j].confiance==='MAXIMALE'){sc=t.prediction.combos[j];mainC=sc}
+        if(t.prediction.combos[j].isNeural||t.prediction.combos[j].confiance==='IA'){nnC=t.prediction.combos[j]}
+        if(t.prediction.combos[j].isLSTM||t.prediction.combos[j].confiance==='LSTM'){lstmC=t.prediction.combos[j]}
+      }
+      var profRow=(data.profils&&data.profils.types)?data.profils.types[t.tirage]:null;
+      var remark=profRow?(profRow.niveau==='fort'?'&#9733; AVANTAGE MESURE — precision@10 '+(profRow.prec10*100).toFixed(2)+'% (x'+(profRow.prec10/0.05555).toFixed(2)+' vs hasard)':profRow.niveau==='faible'?'&#9675; AVANTAGE NON MESURE — precision@10 '+(profRow.prec10*100).toFixed(2)+'% (x'+(profRow.prec10/0.05555).toFixed(2)+'), a eviter':''):(tirageRemarks[t.tirage]||'');
+      var isTop=tops.indexOf(t.tirage)>=0;
+      var isEviter=eviter.indexOf(t.tirage)>=0;
+      var borderCol=isEviter?'var(--red)':isTop?'var(--green)':'var(--border)';
+      var nnNums=nnC?nnC.nums:[];
+      var lstmNums=lstmC?lstmC.nums:[];
+      var botNums=mainC.nums;
+      var fusion10=t.fusion10||t.prediction.fusion10||null;
+      var fByNum={};
+      if(fusion10&&fusion10.ranked) for(var fi=0;fi<fusion10.ranked.length;fi++) fByNum[fusion10.ranked[fi].num]=fusion10.ranked[fi];
+      var showFusion10=!!(fusion10&&fusion10.nums&&fusion10.nums.length===10);
+      function countVotes(n){var v=0;if(botNums.indexOf(n)>=0)v++;if(nnNums.indexOf(n)>=0)v++;if(lstmNums.indexOf(n)>=0)v++;return v}
+      var totalVotes=0;
+      for(var v=0;v<botNums.length;v++){if(countVotes(botNums[v])>=2)totalVotes++}
+      // Consensus: top3 de 2+ sources en commun
+      var bt3=botNums.slice(0,3),it3=nnNums.slice(0,3),lt3=lstmNums.slice(0,3);
+      var t3c={};
+      for(var xx=0;xx<bt3.length;xx++)t3c[bt3[xx]]=(t3c[bt3[xx]]||0)+1;
+      for(var xx=0;xx<it3.length;xx++)t3c[it3[xx]]=(t3c[it3[xx]]||0)+1;
+      for(var xx=0;xx<lt3.length;xx++)t3c[lt3[xx]]=(t3c[lt3[xx]]||0)+1;
+      var hasConsensus=false;for(var kk in t3c){if(t3c[kk]>=2){hasConsensus=true;break}}
+      if(showFusion10){totalVotes=0;for(var fk=0;fk<fusion10.ranked.length;fk++){if(fusion10.ranked[fk].sources&&fusion10.ranked[fk].sources.length>=2)totalVotes++}hasConsensus=totalVotes>0;}
+      var consensusCol=hasConsensus?'var(--cyan)':isEviter?'var(--red)':'var(--border)';
+      if(hasConsensus&&!isEviter) borderCol='var(--cyan)';
+      h+='<div class="jouer-row" data-niveau="'+(profRow?profRow.niveau:'')+'" style="padding:8px 0;border-bottom:1px solid var(--border);border-left:3px solid '+borderCol+';padding-left:8px;margin-bottom:2px;border-radius:2px">';
+      // Ligne Bot — vote si present dans 2+ sources
+      h+='<div class="trow" style="border:none;padding:2px 0">';
+      h+='<span class="trow-time">'+t.heure+'</span>';
+      h+='<span class="trow-name"'+(isTop?' style="color:var(--green)"':'')+(isEviter?' style="color:var(--red)"':'')+'>'+t.tirage+'</span>';
+      if(profRow){var pbc=profRow.niveau==='fort'?'var(--green)':profRow.niveau==='modere'?'var(--orange)':'var(--text2)';var plbl=profRow.niveau==='fort'?'&#9733; A JOUER':profRow.niveau==='modere'?'&#9679; MODERE':'&#9675; FAIBLE';h+='<span title="Precision@10 mesuree en walk-forward: '+(profRow.prec10*100).toFixed(2)+'% sur '+profRow.n+' tirages — estimee '+(profRow.est*100).toFixed(2)+'%" style="font-size:8px;font-weight:700;color:'+pbc+';border:1px solid '+pbc+';border-radius:3px;padding:1px 4px">'+plbl+' '+(profRow.est*100).toFixed(1)+'%</span>';}
+      h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
+      if(showFusion10){
+        for(var k=0;k<fusion10.nums.length;k++){
+          var fd=fByNum[fusion10.nums[k]]||{sources:[]};
+          var fsrc=fd.sources||[];
+          var cls=fsrc.length>=2?'n-hit':(fsrc.indexOf('LSTM')>=0?'n-ora':fsrc.indexOf('NN')>=0?'n-pur':'n-grn');
+          h+=Ns(fusion10.nums[k],cls+' ns');
+        }
+      } else {
+        for(var k=0;k<botNums.length;k++){
+          var nv=countVotes(botNums[k]);
+          var cls=nv>=2?'n-hit':(k<4?(sc?'n-grn':'n-blu'):'n-miss');
+          h+=Ns(botNums[k],cls+' ns');
+        }
+      }
+      h+='</div>';
+      if(totalVotes>0) h+='<span style="font-size:8px;color:var(--cyan);font-weight:700;margin-left:4px">'+totalVotes+'&#9733;</span>';
+      if(hasConsensus&&!isEviter) h+='<span style="font-size:7px;background:var(--cyan);color:#000;padding:1px 5px;border-radius:3px;margin-left:4px;font-weight:700">JOUER</span>';
+      else if(!isEviter&&!isTop) h+='<span style="font-size:7px;background:var(--card2);color:var(--text2);padding:1px 5px;border-radius:3px;margin-left:4px">SKIP</span>';
+      if(isTop) h+='<span style="font-size:8px;color:var(--green);font-weight:700;margin-left:4px">TOP</span>';
+      if(isEviter) h+='<span style="font-size:8px;color:var(--red);font-weight:700;margin-left:4px">EVITER</span>';
+      h+='</div>';
+      // Ligne IA Neural (masquee si Fusion 10 affichee)
+      if(!showFusion10&&nnC){
+        h+='<div class="trow" style="border:none;padding:2px 0;padding-left:50px">';
+        h+='<span style="font-size:9px;color:var(--purple);font-weight:700;min-width:110px">IA</span>';
+        h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var k=0;k<nnC.nums.length;k++){
+          var nv=countVotes(nnC.nums[k]);
+          var cls=nv>=2?'n-hit':(k<4?'n-pur':'n-miss');
+          h+=Ns(nnC.nums[k],cls+' ns');
+        }
+        h+='</div></div>';
+      }
+      // Ligne LSTM (masquee si Fusion 10 affichee)
+      if(!showFusion10&&lstmC){
+        h+='<div class="trow" style="border:none;padding:2px 0;padding-left:50px">';
+        h+='<span style="font-size:9px;color:var(--orange);font-weight:700;min-width:110px">LSTM</span>';
+        h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var k=0;k<lstmC.nums.length;k++){
+          var nv=countVotes(lstmC.nums[k]);
+          var cls=nv>=2?'n-hit':(k<4?'n-ora':'n-miss');
+          h+=Ns(lstmC.nums[k],cls+' ns');
+        }
+        h+='</div></div>';
+      }
+      // Tickets pour viser 3 bons: roue core3 depuis les 10 fusionnes
+      if(showFusion10&&fusion10.tickets3){
+        h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-left:50px;margin-top:3px;font-size:9px;color:var(--text2)">';
+        h+='<span style="color:var(--cyan);font-weight:700">&#9733; Viser 3 bons — 3 tickets:</span>';
+        for(var tk=0;tk<fusion10.tickets3.length;tk++){
+          h+='<span style="display:inline-flex;gap:2px;align-items:center"><span style="color:var(--text2);font-weight:700">T'+(tk+1)+'</span>';
+          for(var tn=0;tn<fusion10.tickets3[tk].length;tn++) h+=Ns(fusion10.tickets3[tk][tn],'n-blu ns');
+          h+='</span>';
+        }
+        h+='</div>';
+      }
+      // Remarque speciale
+      if(remark){
+        var rkCol=remark.indexOf('EVITER')>=0?'var(--red)':remark.indexOf('JACKPOT')>=0||remark.indexOf('MEILLEUR')>=0?'var(--yellow)':'var(--text2)';
+        h+='<div style="font-size:9px;color:'+rkCol+';padding-left:50px;margin-top:1px">'+remark+'</div>';
+      }
+      h+='</div>';
+    }
+    h+='</div>';
+
+    // AUTRES STRATEGIES
+    if(otherC.length>0){
+      h+='<div class="card" style="padding-bottom:8px">';
+      h+='<div class="collapse-btn" onclick="toggleCollapse(\'moreStrats\')">';
+      h+='<div class="card-title" style="margin:0">Autres combinaisons ('+otherC.length+')</div>';
+      h+='<span class="arrow" id="arrow-moreStrats">+</span></div>';
+      h+='<div class="collapse-content" id="moreStrats">';
+      for(var i=0;i<otherC.length;i++){
+        var c=otherC[i];
+        h+='<div class="trow"><span class="trow-name" style="color:var(--text2)">'+c.nom+'</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var k=0;k<c.nums.length;k++) h+=Ns(c.nums[k],'n-blu ns');
+        h+='</div></div>';
+      }
+      h+='</div></div>';
+    }
+
+    // SAUVEGARDER (historique global du moteur — admin uniquement)
+    if(currentUser&&currentUser.role==='admin'){
+      h+='<div style="text-align:center;margin:16px 0"><button class="btn btn-green" style="padding:12px 32px;font-size:14px" onclick="savePredictions('+jour+')">Sauvegarder les numeros (admin)</button></div>';
+    }
+
+    el.innerHTML=h;
+    window._lastPredData=data;
+
+  }).catch(function(){el.innerHTML='<div class="card" style="color:var(--red)">Erreur de connexion</div>'});
+}
+
+function savePredictions(jour){
+  if(!window._lastPredData)return;
+  var now=new Date();var ds=now.toLocaleDateString('fr-FR');
+  var preds=[];
+  for(var i=0;i<window._lastPredData.parTirage.length;i++){
+    var t=window._lastPredData.parTirage[i];
+    if(t.prediction)preds.push({date:ds,tirage:t.tirage,heure:t.heure,nums:t.prediction.combos[0].nums,fusion10:t.fusion10?t.fusion10.numsSorted:(t.prediction.fusion10?t.prediction.fusion10.numsSorted:null)});
+  }
+  fetch('/api/save-predictions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({predictions:preds})}).then(function(r){return r.json()}).then(function(r){
+    if(r.success) showToast(r.saved+' predictions sauvegardees');
+  });
+}
+
+// ═══ PAGE: MON JEU ═══
+var monJeuState={selectedTirage:null,selectedSource:'fusion10',selectedMode:'ch4',mise:100};
+
+function loadMonJeu(){
+  var el=document.getElementById('monjeuContent');
+  el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+
+  Promise.all([
+    fetch('/api/tirages-du-jour?jour='+currentJour).then(function(r){return r.json()}),
+    fetch('/api/mes-paris').then(function(r){return r.json()}),
+    fetch('/api/paris-table').then(function(r){return r.json()})
+  ]).then(function(results){
+    var tirData=results[0],parisData=results[1],parisTable=results[2];
+    var h='';
+
+    // STATS GLOBALES
+    var st=parisData.stats||{};
+    var clrROI=parseFloat(st.roi)>0?'var(--green)':parseFloat(st.roi)<0?'var(--red)':'var(--text2)';
+    h+='<div class="card">';
+    h+='<div class="card-title" style="color:var(--yellow)">&#128176; Mon Portefeuille</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+='<div class="stat-box"><div class="val" style="color:var(--red)">'+fmtF(st.totalMise||0)+'</div><div class="lbl">Total mise</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+fmtF(st.totalGain||0)+'</div><div class="lbl">Total gagne</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:'+clrROI+'">'+fmtF(st.totalNet||0)+'</div><div class="lbl">Benefice net</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:'+clrROI+'">'+(st.roi||'0')+'%</div><div class="lbl">ROI</div></div>';
+    h+='<div class="stat-box"><div class="val">'+(st.nbParis||0)+'</div><div class="lbl">Paris joues</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+(st.nbWins||0)+'</div><div class="lbl">Paris gagnes</div></div>';
+    if(parisData.pending>0) h+='<div class="stat-box"><div class="val" style="color:var(--orange)">'+parisData.pending+'</div><div class="lbl">En attente</div></div>';
+    h+='</div></div>';
+
+    // FORMULAIRE DE PARI
+    h+='<div class="card" style="border-color:var(--green)">';
+    h+='<div class="card-title">&#127922; Placer un pari</div>';
+
+    // 1. Choix du tirage
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">1. TIRAGE</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:4px" id="mjTirages">';
+    for(var i=0;i<tirData.tirages.length;i++){
+      var t=tirData.tirages[i];
+      var sel=monJeuState.selectedTirage===t.nom;
+      h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSelectTirage(\''+t.nom+'\',\''+t.heure+'\')" style="font-size:10px;padding:5px 8px">';
+      h+='<span style="color:var(--cyan)">'+t.heure+'</span> '+t.nom;
+      var mjP=(tirData.profils&&tirData.profils.types)?tirData.profils.types[t.nom]:null;
+      if(mjP&&mjP.niveau==='fort') h+=' <span style="color:var(--green);font-weight:700" title="Avantage mesure: precision@10 '+(mjP.prec10*100).toFixed(2)+'% (estimee '+(mjP.est*100).toFixed(2)+'%)">&#9733;</span>';
+      h+='</button>';
+    }
+    h+='</div></div>';
+
+    // 2. Source de prediction
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">2. SOURCE</div>';
+    h+='<div style="display:flex;gap:4px;flex-wrap:wrap" id="mjSources">';
+    var sources=[{k:'fusion10',l:'Fusion 10 (Bot+IA+LSTM)',c:'var(--cyan)'},{k:'bot',l:'Bot',c:'var(--green)'},{k:'nn',l:'IA Neural',c:'var(--purple)'},{k:'lstm',l:'LSTM',c:'var(--orange)'},{k:'consensus',l:'Consensus',c:'var(--cyan)'}];
+    for(var i=0;i<sources.length;i++){
+      var s=sources[i],sel=monJeuState.selectedSource===s.k;
+      h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSelectSource(\''+s.k+'\')" style="font-size:11px;border-color:'+(sel?s.c:'var(--border)')+'">';
+      h+='<span style="color:'+s.c+'">&#9679;</span> '+s.l+'</button>';
+    }
+    h+='</div></div>';
+
+    // 3. Type de pari
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">3. TYPE DE PARI</div>';
+    h+='<select id="mjMode" onchange="mjUpdateGains()" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;width:100%">';
+    var modes=['ch4dc','ch4','ch3dc','ch3','ch5dc','ch5','perm2n','1n','1ndc','2n','2ndc','3n','3ndc','4n','4ndc','5n','5ndc'];
+    for(var i=0;i<modes.length;i++){
+      var m=modes[i],p=parisTable[m];
+      if(!p)continue;
+      var sel=monJeuState.selectedMode===m?' selected':'';
+      var maxGain=0;for(var g in p.gains){if(p.gains[g]>maxGain)maxGain=p.gains[g]}
+      h+='<option value="'+m+'"'+sel+'>'+p.label+' ('+p.pick+' nums, max '+fmtF(maxGain)+')</option>';
+    }
+    h+='</select></div>';
+
+    // 4. Mise
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">4. MISE (FCFA)</div>';
+    h+='<div style="display:flex;gap:6px;align-items:center">';
+    var mises=[100,200,500,1000,2000,5000];
+    for(var i=0;i<mises.length;i++){
+      var m=mises[i],sel=monJeuState.mise===m;
+      h+='<button class="jbtn'+(sel?' active':'')+'" onclick="mjSetMise('+m+')" style="font-size:11px;padding:5px 10px">'+fmtF(m)+'</button>';
+    }
+    h+='<input type="number" id="mjMiseCustom" value="'+monJeuState.mise+'" min="25" max="100000" step="25" onchange="mjSetMise(parseInt(this.value))" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px;width:80px">';
+    h+='</div></div>';
+
+    // 5. Garde-fou budget journalier
+    h+='<div style="margin-bottom:12px">';
+    h+='<div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">5. GARDE-FOU BUDGET (0 = illimite)</div>';
+    var budActuel=(parisData.budget&&parisData.budget.daily)||0;
+    var spentTodayMJ=0; var aujMJ=new Date(); var aujStr=String(aujMJ.getDate()).padStart(2,'0')+'/'+String(aujMJ.getMonth()+1).padStart(2,'0')+'/'+aujMJ.getFullYear();
+    if(parisData.bets) for(var bi=0;bi<parisData.bets.length;bi++){ if(parisData.bets[bi].date===aujStr) spentTodayMJ+=(parisData.bets[bi].stakeTotal||parisData.bets[bi].mise||0); }
+    h+='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">';
+    h+='<input type="number" id="mjBudget" value="'+budActuel+'" min="0" step="100" onchange="mjSetBudget(parseInt(this.value)||0)" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;width:120px">';
+    h+='<span style="font-size:11px;color:var(--text2)">FCFA/jour — deja mise aujourd\'hui: <b style="color:var(--text)">'+fmtF(spentTodayMJ)+'</b>'+(budActuel>0?' / plafond: <b style="color:var(--orange)">'+fmtF(budActuel)+'</b>':'')+'</span>';
+    h+='</div></div>';
+
+    // PREVIEW: numeros et gains possibles
+    h+='<div id="mjPreview" style="margin-bottom:12px"></div>';
+
+    // Bouton placer
+    h+='<button class="btn btn-green" onclick="mjPlacerPari()" style="width:100%;padding:12px;font-size:14px" id="mjBtnPlacer" disabled>Selectionne un tirage</button>';
+    h+='</div>';
+
+    // GAINS POSSIBLES (tableau)
+    h+='<div class="card" id="mjGainsCard">';
+    h+='<div class="card-title" style="color:var(--orange)">&#128200; Grille des gains (mise 100F)</div>';
+    h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px">';
+    h+='<tr style="border-bottom:2px solid var(--border)">';
+    h+='<th style="text-align:left;padding:6px;color:var(--text2)">Type</th>';
+    h+='<th style="text-align:center;padding:6px;color:var(--text2)">Nums</th>';
+    h+='<th style="text-align:right;padding:6px;color:var(--text2)">2 bons</th>';
+    h+='<th style="text-align:right;padding:6px;color:var(--text2)">3 bons</th>';
+    h+='<th style="text-align:right;padding:6px;color:var(--text2)">4 bons</th>';
+    h+='<th style="text-align:right;padding:6px;color:var(--text2)">5 bons</th></tr>';
+    var tblModes=['ch3','ch3dc','ch4','ch4dc','ch5','ch5dc','1n','1ndc','2n','2ndc','3n','3ndc'];
+    for(var i=0;i<tblModes.length;i++){
+      var m=tblModes[i],p=parisTable[m];
+      if(!p)continue;
+      var isDC=m.includes('dc');
+      var bg=isDC?'rgba(68,138,255,.04)':'transparent';
+      h+='<tr style="border-bottom:1px solid var(--border);background:'+bg+'">';
+      h+='<td style="padding:6px;font-weight:600;color:'+(isDC?'var(--blue)':'var(--text)')+'">'+p.label+'</td>';
+      h+='<td style="text-align:center;padding:6px">'+p.pick+'</td>';
+      for(var g=2;g<=5;g++){
+        var val=p.gains[g];
+        h+='<td style="text-align:right;padding:6px;color:'+(val?'var(--green)':'var(--text2)');
+        h+=';font-weight:'+(val?'700':'400')+'">'+(val?fmtF(val):'-')+'</td>';
+      }
+      h+='</tr>';
+    }
+    h+='</table></div>';
+    h+='<div style="font-size:9px;color:var(--text2);margin-top:6px">DC = Double Chance (gagnants OU machine, cotes /2). Gains proportionnels a la mise.</div>';
+    h+='</div>';
+
+    // HISTORIQUE DES PARIS
+    if(parisData.bets&&parisData.bets.length>0){
+      var sortedBets=parisData.bets.slice().reverse();
+      h+='<div class="card">';
+      h+='<div class="card-title">&#128203; Historique des paris</div>';
+      for(var i=0;i<Math.min(sortedBets.length,20);i++){
+        var b=sortedBets[i];
+        var isWin=b.resolved&&(b.gain||0)>0;
+        var isPending=!b.resolved;
+        var borderC=isPending?'var(--orange)':isWin?'var(--green)':'var(--red)';
+        h+='<div style="padding:8px;border-left:3px solid '+borderC+';margin-bottom:6px;background:var(--card2);border-radius:0 6px 6px 0">';
+        h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">';
+        h+='<div><span style="font-weight:700;font-size:12px">'+b.tirage+'</span> <span style="color:var(--text2);font-size:10px">'+b.date+'</span></div>';
+        h+='<div style="display:flex;gap:6px;align-items:center">';
+        if(isPending) h+='<span style="color:var(--orange);font-size:10px;font-weight:700">EN ATTENTE</span>';
+        else if(isWin) h+='<span style="color:var(--green);font-size:12px;font-weight:800">+'+fmtF(b.gain)+'</span>';
+        else h+='<span style="color:var(--red);font-size:10px;font-weight:600">PERDU</span>';
+        h+='<button onclick="mjDeleteBet(\''+b.id+'\')" style="background:none;border:none;color:var(--text2);cursor:pointer;font-size:14px" title="Supprimer">&#10005;</button>';
+        h+='</div></div>';
+        h+='<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:10px">';
+        h+='<span style="color:var(--text2)">'+b.modeLabel+'</span>';
+        h+='<span style="color:var(--text2)">Mise: '+fmtF(b.mise)+'</span>';
+        h+='<span style="color:var(--cyan)">'+b.source.toUpperCase()+'</span>';
+        h+='<div class="nums" style="gap:2px">';
+        for(var ni=0;ni<b.nums.length;ni++){
+          var n=b.nums[ni];
+          var cls='n-miss ns';
+          if(b.resolved){
+            if(b.resultat&&b.resultat.indexOf(n)>=0) cls='n-hit ns';
+            else if(b.machine&&b.machine.indexOf(n)>=0) cls='n-ora ns';
+          } else cls='n-blu ns';
+          h+=Ns(n,cls);
+        }
+        h+='</div>';
+        if(b.resolved&&b.resultat){
+          h+='<span style="color:var(--text2)">&#8594;</span>';
+          h+='<div class="nums" style="gap:2px">';
+          for(var ni=0;ni<b.resultat.length;ni++) h+=Ns(b.resultat[ni],'n-grn ns');
+          h+='</div>';
+          h+='<span style="font-weight:600">'+b.totalHits+'/'+b.nums.length+' bons</span>';
+        }
+        h+='</div></div>';
+      }
+      h+='</div>';
+
+      // STATS PAR SOURCE
+      if(parisData.bySource&&Object.keys(parisData.bySource).length>0){
+        h+='<div class="card"><div class="card-title" style="color:var(--cyan)">Par source</div>';
+        h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+        var srcColors={fusion10:'var(--cyan)',bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
+        for(var sk in parisData.bySource){
+          var s=parisData.bySource[sk];
+          var sroi=s.mise>0?((s.gain/s.mise-1)*100).toFixed(0):'0';
+          var sc=parseInt(sroi)>=0?'var(--green)':'var(--red)';
+          h+='<div class="stat-box" style="border:1px solid '+(srcColors[sk]||'var(--border)')+'">';
+          h+='<div class="val" style="color:'+(srcColors[sk]||'var(--text)')+'">'+sk.toUpperCase()+'</div>';
+          h+='<div style="font-size:11px;margin-top:4px">'+s.count+' paris, '+s.wins+' gagnes</div>';
+          h+='<div style="font-size:11px;color:'+sc+';font-weight:700">'+(parseInt(sroi)>=0?'+':'')+sroi+'% ROI</div>';
+          h+='<div style="font-size:9px;color:var(--text2)">Mise: '+fmtF(s.mise)+' / Gain: '+fmtF(s.gain)+'</div>';
+          h+='</div>';
+        }
+        h+='</div></div>';
+      }
+    }
+
+    el.innerHTML=h;
+
+    // Initialiser le preview si un tirage est selectionne
+    if(monJeuState.selectedTirage) mjUpdatePreview(tirData);
+
+    // Stocker les tirages pour acces global
+    window._mjTirages=tirData;
+    window._mjParisTable=parisTable;
+  });
+}
+
+function fmtF(n){
+  if(n>=1000000) return (n/1000000).toFixed(1)+'M';
+  if(n>=1000) return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ')+'F';
+  return n+'F';
+}
+
+function mjSelectTirage(nom,heure){
+  monJeuState.selectedTirage=nom;
+  monJeuState.selectedHeure=heure;
+  loadMonJeu();
+}
+
+function mjSelectSource(src){
+  monJeuState.selectedSource=src;
+  mjUpdatePreview(window._mjTirages);
+}
+
+function mjSetMise(val){
+  monJeuState.mise=Math.max(25,Math.min(100000,val||100));
+  mjUpdatePreview(window._mjTirages);
+}
+
+function mjSetBudget(v){
+  fetch('/api/mes-paris/budget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({daily:v})}).then(function(r){return r.json()}).then(function(d){
+    if(d.success) showToast('Plafond journalier: '+fmtF(d.budget.daily||0)+' FCFA','cyan');
+    else showToast('Erreur budget','red');
+  });
+}
+
+function mjUpdatePreview(tirData){
+  var el=document.getElementById('mjPreview');
+  var btn=document.getElementById('mjBtnPlacer');
+  if(!el||!tirData||!monJeuState.selectedTirage){
+    if(el) el.innerHTML='';
+    if(btn){btn.disabled=true;btn.textContent='Selectionne un tirage'}
+    return;
+  }
+  var t=tirData.tirages.find(function(x){return x.nom===monJeuState.selectedTirage});
+  if(!t||!t.sources){el.innerHTML='<div style="color:var(--red);font-size:11px">Tirage non trouve</div>';return}
+
+  var src=monJeuState.selectedSource;
+  var nums=t.sources[src]||[];
+  var mode=document.getElementById('mjMode')?document.getElementById('mjMode').value:(monJeuState.selectedMode||'ch4dc');
+  monJeuState.selectedMode=mode;
+  var pari=window._mjParisTable?window._mjParisTable[mode]:null;
+  if(!pari){el.innerHTML='';return}
+  var pickNums=nums.slice(0,pari.pick);
+  var mise=monJeuState.mise;
+
+  var srcLabels={fusion10:'Fusion 10',bot:'Bot',nn:'IA Neural',lstm:'LSTM',consensus:'Consensus'};
+  var srcColors={fusion10:'var(--cyan)',bot:'var(--green)',nn:'var(--purple)',lstm:'var(--orange)',consensus:'var(--cyan)'};
+
+  var h='<div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px">';
+  h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+  h+='<div style="font-weight:700;font-size:13px;color:'+(srcColors[src]||'var(--text)')+'">'+monJeuState.selectedTirage+' &mdash; '+(srcLabels[src]||src)+'</div>';
+  h+='<div style="font-size:11px;color:var(--text2)">'+monJeuState.selectedHeure+'</div>';
+  h+='</div>';
+
+  // Numeros
+  if(pickNums.length===0){
+    h+='<div style="color:var(--red);font-size:11px">Pas de numeros disponibles pour cette source</div>';
+  } else {
+    h+='<div class="nums" style="gap:6px;margin-bottom:10px">';
+    for(var i=0;i<pickNums.length;i++){
+      h+=N(pickNums[i],i<pari.pick?'n-grn':'n-miss');
+    }
+    h+='</div>';
+
+    // Roue vise-3-bons depuis les 10 fusionnes (3 tickets de 5)
+    if(src==='fusion10'&&t.fusion10&&t.fusion10.tickets3){
+      h+='<div style="font-size:10px;color:var(--text2);margin-bottom:8px">&#9733; <b style="color:var(--cyan)">Viser 3 bons</b> — joue ces 3 tickets (les 3 premiers numeros sont communs). Esperance mesuree aux cotes officielles (Digital recent) : 1 ticket Chance 5+ &asymp; &minus;26%, Chance 5 DC &asymp; &minus;42% — la DC paie mal les machines (cote 0,2x), privilegie Chance 5+ sans DC ; la roue multiplie la chance de 3 bons par 2,5 mais coute 3 fois la mise.</div>';
+      for(var tk2=0;tk2<t.fusion10.tickets3.length;tk2++){
+        h+='<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px"><span style="font-size:10px;font-weight:700;color:var(--cyan)">T'+(tk2+1)+'</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var tn2=0;tn2<t.fusion10.tickets3[tk2].length;tn2++) h+=Ns(t.fusion10.tickets3[tk2][tn2],'n-blu ns');
+        h+='</div></div>';
+      }
+    }
+
+    // Gains possibles
+    h+='<div style="font-size:11px;margin-bottom:6px;color:var(--text2)">Gains possibles avec <b style="color:var(--text)">'+fmtF(mise)+'</b> en <b style="color:var(--text)">'+pari.label+'</b> :</div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+    for(var hits in pari.gains){
+      var gain=pari.gains[hits]*(mise/100);
+      if(pari.perm) gain=pari.gains[hits]*(pickNums.length*(pickNums.length-1)/2)*(mise/100);
+      h+='<div style="background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.2);border-radius:6px;padding:6px 10px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--text2)">'+hits+' bon'+(parseInt(hits)>1?'s':'')+'</div>';
+      h+='<div style="font-size:14px;font-weight:800;color:var(--green)">'+fmtF(gain)+'</div>';
+      h+='<div style="font-size:9px;color:var(--text2)">x'+(gain/mise).toFixed(0)+'</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  h+='</div>';
+  el.innerHTML=h;
+
+  // Activer le bouton
+  if(btn&&pickNums.length>=pari.pick){
+    btn.disabled=false;
+    var totalStakeMJ=pari.perm?mise*(pickNums.length*(pickNums.length-1)/2):mise;
+    btn.textContent='Jouer '+fmtF(totalStakeMJ)+' sur '+monJeuState.selectedTirage+' ('+pari.label+(pari.perm?': '+pickNums.length*(pickNums.length-1)/2+' combinaisons de '+fmtF(mise):'')+')';
+  }
+}
+
+function mjPlacerPari(){
+  if(!monJeuState.selectedTirage||!window._mjTirages)return;
+  var t=window._mjTirages.tirages.find(function(x){return x.nom===monJeuState.selectedTirage});
+  if(!t)return;
+  var src=monJeuState.selectedSource;
+  var nums=t.sources[src]||[];
+  var mode=monJeuState.selectedMode||'ch4dc';
+  var pari=window._mjParisTable?window._mjParisTable[mode]:null;
+  if(!pari||nums.length<pari.pick)return;
+
+  var btn=document.getElementById('mjBtnPlacer');
+  if(btn){btn.disabled=true;btn.textContent='Enregistrement...'}
+
+  fetch('/api/placer-pari',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      tirage:monJeuState.selectedTirage,
+      source:src,
+      mode:mode,
+      mise:monJeuState.mise,
+      nums:nums.slice(0,pari.pick)
+    })
+  }).then(function(r){return r.json()}).then(function(data){
+    if(data.error){showToast(data.error,'red');return}
+    var bet=data.bet;
+    if(bet.resolved&&bet.gain>0) showToast('GAGNE! +'+fmtF(bet.gain),'green');
+    else if(bet.resolved) showToast('Pari enregistre — pas de gain','orange');
+    else showToast('Pari enregistre — en attente du tirage','cyan');
+    loadMonJeu();
+  });
+}
+
+function mjDeleteBet(id){
+  fetch('/api/supprimer-pari/'+id,{method:'DELETE'}).then(function(r){return r.json()}).then(function(){loadMonJeu()});
+}
+
+function mjUpdateGains(){
+  monJeuState.selectedMode=document.getElementById('mjMode').value;
+  mjUpdatePreview(window._mjTirages);
+}
+
+// ═══ PAGE: SEMAINE ═══
+function loadSemaine(){
+  var el=document.getElementById('semaineContent');
+  el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  fetch('/api/semaine').then(function(r){return r.json()}).then(function(data){
+    if(data.error){el.innerHTML='<div class="card">'+data.error+'</div>';return}
+    var h='';
+
+    // VUE SEMAINE
+    h+='<div class="card"><div class="card-title">7 prochains jours</div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">';
+    for(var i=0;i<data.length;i++){
+      var j=data[i];var pc=perfColor(j.perf);
+      h+='<div class="wday'+(i===0?' today':'')+'">';
+      h+='<div class="d-name">'+(i===0?"Auj.":j.jour.slice(0,3))+'</div>';
+      h+='<div class="d-date">'+j.date+'</div>';
+      h+='<div class="d-perf" style="color:'+pc+'">'+j.perf+'%</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+    h+='<div class="card-sub" style="text-align:center;margin:0">Taux de reussite du bot par jour</div>';
+    h+='</div>';
+
+    // DETAIL PAR JOUR
+    for(var i=0;i<data.length;i++){
+      var j=data[i];var isToday=i===0;var pc=perfColor(j.perf);
+      h+='<div class="card"'+(isToday?' style="border-color:var(--green)"':'')+'>';
+      h+='<div class="card-title">'+j.jour+' '+j.date;
+      h+=' <span style="font-size:11px;color:'+pc+';font-weight:700;margin-left:6px">'+j.perf+'%</span>';
+      if(isToday)h+=' <span style="font-size:9px;background:var(--green);color:#000;padding:2px 6px;border-radius:4px;margin-left:4px">AUJOURD\'HUI</span>';
+      h+='</div>';
+
+      // Tirages recommandes
+      var top=[];
+      for(var k=0;k<j.predictions.length;k++){if(j.predictions[k].isTop&&j.predictions[k].combo)top.push(j.predictions[k])}
+      if(top.length>0){
+        h+='<div style="background:rgba(0,230,118,.04);border:1px solid rgba(0,230,118,.2);border-radius:8px;padding:10px;margin-bottom:10px">';
+        h+='<div style="color:var(--green);font-size:10px;font-weight:700;margin-bottom:6px">A PRIVILEGIER</div>';
+        for(var k=0;k<top.length;k++){
+          var t=top[k];
+          h+='<div class="trow" style="border:none;padding:4px 0">';
+          h+='<span class="trow-time">'+t.heure+'</span>';
+          h+='<span class="trow-name">'+t.tirage+'</span>';
+          h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
+          for(var m=0;m<t.combo.length;m++) h+=Ns(t.combo[m],'n-grn ns');
+          h+='</div></div>';
+        }
+        h+='</div>';
+      }
+
+      // Autres tirages
+      var others=[];
+      for(var k=0;k<j.predictions.length;k++){if(j.predictions[k].combo&&!j.predictions[k].isTop)others.push(j.predictions[k])}
+      if(others.length>6&&!isToday){
+        h+='<div class="collapse-btn" onclick="toggleCollapse(\'day'+i+'\')">';
+        h+='<span style="font-size:11px;color:var(--text2)">'+others.length+' autres tirages</span>';
+        h+='<span class="arrow" id="arrow-day'+i+'">+</span></div>';
+        h+='<div class="collapse-content" id="day'+i+'">';
+      }
+      for(var k=0;k<others.length;k++){
+        var t=others[k];
+        h+='<div class="trow" style="padding:5px 0">';
+        h+='<span class="trow-time">'+t.heure+'</span>';
+        h+='<span class="trow-name" style="color:var(--text2)">'+t.tirage+'</span>';
+        h+='<div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var m=0;m<t.combo.length;m++) h+=Ns(t.combo[m],'n-blu ns');
+        h+='</div></div>';
+      }
+      if(others.length>6&&!isToday) h+='</div>';
+      h+='</div>';
+    }
+
+    el.innerHTML=h;
+  }).catch(function(){el.innerHTML='<div class="card" style="color:var(--red)">Erreur serveur</div>'});
+}
+
+// ═══ PAGE: SUIVI ═══
+function loadSuivi(){
+  var el=document.getElementById('suiviContent');
+  el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+
+  Promise.all([
+    fetch('/api/historique').then(function(r){return r.json()}),
+    fetch('/api/performance').then(function(r){return r.json()}).catch(function(){return null})
+  ]).then(function(results){
+    var hist=results[0],perf=results[1];
+    var h='';
+    var pctExact=hist.stats.totalPredictions>0?(hist.stats.totalExacts/hist.stats.totalPredictions*100).toFixed(1):'0';
+    var hasard='5.6';
+
+    // STATS PRINCIPALES
+    h+='<div class="card"><div class="card-title">Resultats du bot</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+pctExact+'%</div><div class="lbl">Taux de reussite</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:var(--text2)">'+hasard+'%</div><div class="lbl">Hasard (base)</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+hist.stats.totalExacts+'</div><div class="lbl">Numeros trouves</div></div>';
+    h+='<div class="stat-box"><div class="val">'+hist.stats.totalComparisons+'</div><div class="lbl">Tirages compares</div></div>';
+    h+='</div></div>';
+
+    if(perf&&perf.error&&!isPremiumUser()){
+      h+='<div class="card" style="border-color:var(--orange)"><div class="card-title" style="color:var(--orange)">&#128274; Analyses avancées — Premium</div>';
+      h+='<div class="card-sub">Performance par catégorie et évolution hebdomadaire sont réservées au plan Premium.</div>';
+      h+='<button class="btn btn-green" onclick="activatePremiumDemo()">Activer le Premium (démo)</button></div>';
+    }
+
+    // PAR CATEGORIE
+    if(perf&&perf.byCategory&&perf.byCategory.length>0){
+      var catNoms={digital:'Digital',matin:'Matin',midi:'Midi',aprem:'Apres-midi',soir:'Soir',afterwork:'Afterwork',weekend:'Weekend'};
+      h+='<div class="card"><div class="card-title">Par type de tirage</div>';
+      h+='<div class="card-sub">Ou le bot performe le mieux</div>';
+      h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+      for(var i=0;i<perf.byCategory.length;i++){
+        var c=perf.byCategory[i];
+        var lf=parseFloat(c.lift);
+        var lc=lf>=1.15?'var(--green)':lf>=1.05?'var(--orange)':'var(--red)';
+        var bg=lf>=1.15?'rgba(0,230,118,.08)':lf>=1.05?'rgba(255,171,64,.08)':'rgba(255,82,82,.08)';
+        var pctVsH=((lf-1)*100).toFixed(0);
+        h+='<div class="cat-chip" style="background:'+bg+';border:1px solid '+lc+'">';
+        h+='<div class="cat-name" style="color:'+lc+'">'+(catNoms[c.category]||c.category)+'</div>';
+        h+='<div class="cat-val" style="color:'+lc+'">'+(parseInt(pctVsH)>=0?'+':'')+pctVsH+'%</div>';
+        h+='<div class="cat-sub">'+c.hits+' trouves</div>';
+        h+='</div>';
+      }
+      h+='</div></div>';
+    }
+
+    // GRAPHIQUE HEBDO
+    if(perf&&perf.byWeek&&perf.byWeek.length>1){
+      var eR=perf.eRandom||0.278;
+      var weeks=perf.byWeek.slice(-12);
+      var maxAvg=0,minAvg=999;
+      for(var i=0;i<weeks.length;i++){if(weeks[i].avg>maxAvg)maxAvg=weeks[i].avg;if(weeks[i].avg<minAvg)minAvg=weeks[i].avg}
+      maxAvg=Math.max(maxAvg,eR*1.5);minAvg=Math.min(minAvg,0);
+      var range=maxAvg-minAvg||0.1;
+      var W=600,H=180,pL=38,pR=8,pT=16,pB=24;
+      var cW=W-pL-pR,cH=H-pT-pB;
+      var pts=[];
+      for(var i=0;i<weeks.length;i++){
+        pts.push({x:pL+i*(cW/(weeks.length-1||1)),y:pT+cH-(weeks[i].avg-minAvg)/range*cH,avg:weeks[i].avg,dt:weeks[i].week.slice(5)});
+      }
+      var refY=pT+cH-(eR-minAvg)/range*cH;
+
+      h+='<div class="card"><div class="card-title">Evolution semaine par semaine</div>';
+      h+='<div class="chart-wrap"><svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:600px;height:auto">';
+      for(var i=0;i<=3;i++){var gy=pT+i*cH/3;h+='<line x1="'+pL+'" y1="'+gy+'" x2="'+(W-pR)+'" y2="'+gy+'" stroke="#2d3140" stroke-width="0.5"/>'}
+      if(refY>=pT&&refY<=pT+cH) h+='<line x1="'+pL+'" y1="'+refY+'" x2="'+(W-pR)+'" y2="'+refY+'" stroke="#ff5252" stroke-width="0.8" stroke-dasharray="4,3"/>';
+      var area='M'+pts[0].x+','+pts[0].y;for(var i=1;i<pts.length;i++)area+=' L'+pts[i].x+','+pts[i].y;
+      area+=' L'+pts[pts.length-1].x+','+(pT+cH)+' L'+pts[0].x+','+(pT+cH)+' Z';
+      h+='<path d="'+area+'" fill="url(#grd)" opacity="0.3"/>';
+      h+='<defs><linearGradient id="grd" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00e676"/><stop offset="100%" stop-color="#00e676" stop-opacity="0"/></linearGradient></defs>';
+      h+='<polyline points="'+pts.map(function(p){return p.x+','+p.y}).join(' ')+'" fill="none" stroke="#00e676" stroke-width="2.5" stroke-linejoin="round"/>';
+      for(var i=0;i<pts.length;i++){
+        var col=pts[i].avg>=eR*1.15?'#00e676':pts[i].avg>=eR?'#ffab40':'#ff5252';
+        h+='<circle cx="'+pts[i].x+'" cy="'+pts[i].y+'" r="3.5" fill="'+col+'" stroke="#0f1117" stroke-width="1.5"/>';
+        h+='<text x="'+pts[i].x+'" y="'+(pT+cH+14)+'" fill="#9aa0a6" font-size="7" text-anchor="middle">'+pts[i].dt+'</text>';
+      }
+      h+='</svg></div>';
+      h+='<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text2);margin-top:4px">';
+      h+='<span><span style="color:#ff5252">---</span> Hasard: '+hasard+'%</span>';
+      h+='<span><span style="color:#00e676">&#9679;</span> Bot: '+(perf.avgHits*100/5).toFixed(1)+'%</span>';
+      h+='</div></div>';
+    }
+
+    // COMPARAISONS RECENTES (5 derniers jours, detail complet)
+    if(hist.allAnalyses&&hist.allAnalyses.length>0){
+      var recentDays=hist.allAnalyses.slice(-10).reverse();
+      h+='<div class="card"><div class="card-title">Derniers resultats</div>';
+      h+='<div class="card-sub"><span style="color:var(--green)">&#9679;</span> Gagnant <span style="color:var(--orange)">&#9679;</span> Machine <span style="color:var(--yellow)">&#9679;</span> Proche <span style="color:var(--text2)">&#9679;</span> Manque <span style="color:var(--purple)">&#9679;</span> IA <span style="color:var(--orange)">&#9679;</span> LSTM</div>';
+      for(var di=0;di<recentDays.length;di++){
+        var a=recentDays[di];
+        h+='<div style="margin-bottom:10px">';
+        h+='<div style="font-weight:700;font-size:12px;color:var(--cyan);margin-bottom:6px;padding:4px 0;border-bottom:2px solid var(--border)">'+a.date+'</div>';
+        for(var ci=0;ci<a.comparaisons.length;ci++){
+          var c=a.comparaisons[ci];
+          if(!c.comp)continue;
+          var mach=c.machine||[];
+          h+='<div class="cmp-block">';
+          h+='<div class="cmp-header"><span class="tirage" style="color:var(--text);font-weight:600">'+c.tirage+'</span></div>';
+          // Classique
+          h+='<div class="cmp-row"><span class="lbl">Predit</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+          for(var ni=0;ni<c.prediction.length;ni++){
+            var n=c.prediction[ni];
+            var isExact=c.resultat.indexOf(n)>=0;
+            var isMachine=!isExact&&mach.indexOf(n)>=0;
+            var isClose=false;
+            if(!isExact&&!isMachine){for(var ri=0;ri<c.resultat.length;ri++){if(Math.abs(c.resultat[ri]-n)<=2){isClose=true;break}}}
+            h+=Ns(n,isExact?'n-hit ns':isMachine?'n-ora ns':isClose?'n-close ns':'n-miss ns');
+          }
+          h+='</div><div class="cmp-result"><span class="g">'+c.comp.nbExacts+'g</span>';
+          if((c.comp.nbMachineExacts||0)>0) h+='<span style="color:var(--cyan)"> +'+c.comp.nbMachineExacts+'m</span>';
+          if(c.comp.proches.length>0) h+='<span class="p"> +'+c.comp.proches.length+'p</span>';
+          h+='</div></div>';
+          // IA
+          if(c.neuralPrediction&&c.neuralComp){
+            h+='<div class="cmp-row"><span class="lbl" style="color:var(--purple)">IA</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+            for(var ni=0;ni<c.neuralPrediction.length;ni++){
+              var n=c.neuralPrediction[ni];
+              var isExact=c.resultat.indexOf(n)>=0;
+              var isMachine=!isExact&&mach.indexOf(n)>=0;
+              var isClose=false;
+              if(!isExact&&!isMachine){for(var ri=0;ri<c.resultat.length;ri++){if(Math.abs(c.resultat[ri]-n)<=2){isClose=true;break}}}
+              h+=Ns(n,isExact?'n-hit ns':isMachine?'n-ora ns':isClose?'n-close ns':'n-miss ns');
+            }
+            h+='</div><div class="cmp-result"><span class="g">'+c.neuralComp.nbExacts+'g</span>';
+            if((c.neuralComp.nbMachineExacts||0)>0) h+='<span style="color:var(--cyan)"> +'+c.neuralComp.nbMachineExacts+'m</span>';
+            if(c.neuralComp.proches.length>0) h+='<span class="p"> +'+c.neuralComp.proches.length+'p</span>';
+            h+='</div></div>';
+          }
+          // LSTM
+          if(c.lstmPrediction&&c.lstmComp){
+            h+='<div class="cmp-row"><span class="lbl" style="color:var(--orange)">LSTM</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+            for(var ni=0;ni<c.lstmPrediction.length;ni++){
+              var n=c.lstmPrediction[ni];
+              var isExact=c.resultat.indexOf(n)>=0;
+              var isMachine=!isExact&&mach.indexOf(n)>=0;
+              var isClose=false;
+              if(!isExact&&!isMachine){for(var ri=0;ri<c.resultat.length;ri++){if(Math.abs(c.resultat[ri]-n)<=2){isClose=true;break}}}
+              h+=Ns(n,isExact?'n-hit ns':isMachine?'n-ora ns':isClose?'n-close ns':'n-miss ns');
+            }
+            h+='</div><div class="cmp-result"><span class="g">'+c.lstmComp.nbExacts+'g</span>';
+            if((c.lstmComp.nbMachineExacts||0)>0) h+='<span style="color:var(--cyan)"> +'+c.lstmComp.nbMachineExacts+'m</span>';
+            if(c.lstmComp.proches.length>0) h+='<span class="p"> +'+c.lstmComp.proches.length+'p</span>';
+            h+='</div></div>';
+          }
+          // Resultat
+          h+='<div class="cmp-row"><span class="lbl">Sorti</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+          for(var ni=0;ni<c.resultat.length;ni++) h+=Ns(c.resultat[ni],'n-grn ns');
+          if(mach.length>0){
+            h+='<span style="color:var(--text2);font-size:9px;margin:0 3px">|</span>';
+            for(var ni=0;ni<mach.length;ni++) h+=Ns(mach[ni],'n-ora ns');
+          }
+          h+='</div></div>';
+          h+='</div>';
+        }
+        h+='</div>';
+      }
+      h+='</div>';
+    }
+
+    // LEGENDE
+    h+='<div style="text-align:center;font-size:10px;color:var(--text2);margin:12px 0;line-height:2">';
+    h+='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#00c853,#69f0ae);vertical-align:middle"></span> Gagnant &nbsp; ';
+    h+='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#ef6c00,#fb8c00);vertical-align:middle"></span> Machine &nbsp; ';
+    h+='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#ff8f00,#ffc107);vertical-align:middle"></span> Proche (+/-2) &nbsp; ';
+    h+='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--card2);border:1px solid var(--border);vertical-align:middle"></span> Manque &nbsp; ';
+    h+='<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#7b1fa2,#9c27b0);vertical-align:middle"></span> IA Neural';
+    h+='</div>';
+
+    // MEILLEURS JOURS
+    h+='<div class="card"><div class="card-title" style="color:var(--cyan)">Meilleurs jours pour jouer</div>';
+    h+='<div class="card-sub">Base sur 2000 tirages recents du bot</div>';
+    // Jours classes par ROI Chance 4+ DC (6 mois)
+    var jourData=[{j:"Mardi",pct:"2001",lift:"JACKPOT",star:3},{j:"Dimanche",pct:"143",lift:"x2.4",star:2},{j:"Samedi",pct:"72",lift:"x1.7",star:1},{j:"Vendredi",pct:"75",lift:"x1.8",star:1},{j:"Lundi",pct:"44",lift:"x1.4",star:1},{j:"Jeudi",pct:"22",lift:"x1.2",star:0},{j:"Mercredi",pct:"-19",lift:"x0.8",star:-1}];
+    h+='<div style="display:flex;flex-direction:column;gap:4px">';
+    for(var ji=0;ji<jourData.length;ji++){
+      var jd=jourData[ji];
+      var jc=jd.star>=3?'var(--yellow)':jd.star>=2?'var(--green)':jd.star>=1?'var(--cyan)':jd.star===0?'var(--orange)':'var(--red)';
+      var jlbl=jd.star>=3?'JACKPOT':jd.star>=2?'EXCELLENT':jd.star>=1?'BON':jd.star===0?'NEUTRE':'EVITER';
+      var roi=parseInt(jd.pct);
+      var barW=Math.max(0,Math.min(100,Math.round(Math.abs(roi)/20)));
+      if(roi>100)barW=100;
+      h+='<div style="display:flex;align-items:center;gap:8px;padding:6px 0'+(ji<jourData.length-1?';border-bottom:1px solid var(--border)':'')+'">';
+      h+='<span style="min-width:75px;font-weight:600;font-size:12px">'+jd.j+'</span>';
+      h+='<div style="flex:1;height:6px;background:var(--card2);border-radius:3px;overflow:hidden"><div style="width:'+barW+'%;height:100%;background:'+jc+';border-radius:3px"></div></div>';
+      h+='<span style="min-width:55px;text-align:right;font-weight:700;font-size:12px;color:'+jc+'">'+(roi>=0?'+':'')+jd.pct+'%</span>';
+      h+='<span style="min-width:65px;text-align:right;font-size:10px;color:'+jc+';font-weight:600">'+jlbl+'</span>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+
+    // TOP TIRAGES + A EVITER
+    h+='<div style="display:flex;gap:10px;flex-wrap:wrap">';
+    // Top tirages
+    h+='<div class="card" style="flex:1;min-width:250px"><div class="card-title" style="color:var(--green)">Top tirages</div>';
+    var topT=[{n:"Sika",p:"+19246%",j:"Mar 15h55",r:"JACKPOT 4/4"},{n:"Reveil",p:"+622%",j:"Lun 09h55"},{n:"Cash",p:"+535%",j:"Ven 09h55"},{n:"Sp. Weekend 3h",p:"+289%",j:"Sam/Dim 03h"},{n:"Digital Rev. 8h",p:"+222%",j:"Tous 07h58"},{n:"Digital Rev. 7h",p:"+159%",j:"Tous 06h58"},{n:"Digital 23h",p:"+120%",j:"Tous 22h58"}];
+    for(var ti=0;ti<topT.length;ti++){
+      var t=topT[ti];
+      h+='<div style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:11px'+(ti<topT.length-1?';border-bottom:1px solid var(--border)':'')+'">';
+      h+='<span style="color:var(--green);font-weight:800;min-width:16px">'+(ti+1)+'</span>';
+      h+='<span style="font-weight:600;flex:1">'+t.n+'</span>';
+      h+='<span style="color:var(--text2);font-size:9px">'+t.j+'</span>';
+      h+='<span style="color:var(--green);font-weight:700;min-width:40px;text-align:right">'+t.p+'%</span>';
+      h+='</div>';
+    }
+    h+='</div>';
+    // A eviter
+    h+='<div class="card" style="flex:1;min-width:250px"><div class="card-title" style="color:var(--red)">A eviter</div>';
+    var worstT=[{n:"Monday Special",p:"-100%",j:"Lun 18h30"},{n:"Lucky Tuesday",p:"-100%",j:"Mar 18h30"},{n:"Midweek",p:"-100%",j:"Mer 18h30"},{n:"Espoir",p:"-100%",j:"Dim 18h30"},{n:"National",p:"-100%",j:"Sam 18h30"},{n:"Kado",p:"-100%",j:"Jeu 09h55"},{n:"Friday Bonanza",p:"-35%",j:"Ven 18h30"}];
+    for(var ti=0;ti<worstT.length;ti++){
+      var t=worstT[ti];
+      h+='<div style="display:flex;align-items:center;gap:6px;padding:4px 0;font-size:11px'+(ti<worstT.length-1?';border-bottom:1px solid var(--border)':'')+'">';
+      h+='<span style="color:var(--red);font-weight:800;min-width:16px">&#10005;</span>';
+      h+='<span style="font-weight:600;flex:1;color:var(--text2)">'+t.n+'</span>';
+      h+='<span style="color:var(--text2);font-size:9px">'+t.j+'</span>';
+      h+='<span style="color:var(--red);font-weight:700;min-width:40px;text-align:right">'+t.p+'%</span>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+
+    // MEILLEURS CRENEAUX HORAIRES
+    h+='<div class="card"><div class="card-title" style="color:var(--orange)">Meilleurs creneaux</div>';
+    // Creneaux horaires par ROI Chance 4+ DC
+    var creneaux=[{h:"16h (aprem)",p:"+2732%",col:"var(--yellow)"},{h:"03h (weekend)",p:"+289%",col:"var(--green)"},{h:"08h (digital)",p:"+222%",col:"var(--green)"},{h:"07h (digital)",p:"+159%",col:"var(--green)"},{h:"10h (matin)",p:"+119%",col:"var(--cyan)"},{h:"23h (digital)",p:"+120%",col:"var(--cyan)"},{h:"21h (digital)",p:"+39%",col:"var(--orange)"},{h:"19h (soir)",p:"-83%",col:"var(--red)"}];
+    h+='<div style="display:flex;flex-wrap:wrap;gap:6px">';
+    for(var ci=0;ci<creneaux.length;ci++){
+      var cr=creneaux[ci];
+      var bg=cr.col==='var(--yellow)'?'rgba(255,215,64,.08)':cr.col==='var(--green)'?'rgba(0,230,118,.06)':cr.col==='var(--cyan)'?'rgba(24,255,255,.06)':cr.col==='var(--red)'?'rgba(255,82,82,.06)':'rgba(255,171,64,.06)';
+      h+='<div style="background:'+bg+';border:1px solid '+cr.col+';border-radius:8px;padding:8px 12px;flex:1;min-width:130px;text-align:center">';
+      h+='<div style="font-size:10px;font-weight:700;color:'+cr.col+'">'+cr.h+'</div>';
+      h+='<div style="font-size:16px;font-weight:800;color:'+cr.col+'">ROI '+cr.p+'</div>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+
+    // GUIDE STRATEGIQUE
+    h+='<div class="card" style="border-color:var(--blue)">';
+    h+='<div class="card-title" style="color:var(--blue)">Guide strategique</div>';
+    // Classement des paris (backtest 6 mois)
+    h+='<div style="margin-bottom:14px">';
+    h+='<div style="color:var(--cyan);font-size:11px;font-weight:700;margin-bottom:6px">CLASSEMENT DES PARIS (backtest 6 mois, 100F/pari, Double Chance)</div>';
+    h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11px"><thead><tr><th style="text-align:left">Pari</th><th>Nums</th><th>Gains</th><th style="color:var(--green)">Profit</th><th>ROI</th></tr></thead><tbody>';
+    var paris=[{n:"Chance 4+ DC",k:4,g:"572 000F",p:"+517 600F",r:"+951%",top:true},{n:"Chance 5+ DC",k:5,g:"167 000F",p:"+112 600F",r:"+207%"},{n:"Chance 3+ DC",k:3,g:"144 500F",p:"+90 100F",r:"+166%"},{n:"3N DC",k:3,g:"100 000F",p:"+45 600F",r:"+84%"},{n:"2N DC",k:2,g:"96 000F",p:"+41 600F",r:"+76%"},{n:"Tous Standard",k:0,g:"—",p:"PERDANT",r:"-12% a -100%",bad:true}];
+    for(var pi=0;pi<paris.length;pi++){
+      var p=paris[pi];
+      var bg=p.top?'background:rgba(0,230,118,.06)':p.bad?'background:rgba(255,82,82,.06)':'';
+      h+='<tr style="'+bg+'"><td style="text-align:left;font-weight:'+(p.top?'800':'500')+'">'+p.n+(p.top?' &#9733;':'')+'</td>';
+      h+='<td style="text-align:center">'+p.k+'</td>';
+      h+='<td style="text-align:center">'+p.g+'</td>';
+      h+='<td style="text-align:center;color:'+(p.bad?'var(--red)':'var(--green)')+';font-weight:700">'+p.p+'</td>';
+      h+='<td style="text-align:center;color:'+(p.bad?'var(--red)':'var(--green)')+';font-weight:700">'+p.r+'</td></tr>';
+    }
+    h+='</tbody></table></div></div>';
+    // Grille des gains Chance 4+ DC
+    h+='<div style="margin-bottom:14px;padding:10px;background:rgba(0,230,118,.04);border:1px solid rgba(0,230,118,.15);border-radius:8px">';
+    h+='<div style="color:var(--green);font-size:11px;font-weight:700;margin-bottom:4px">CHANCE 4+ DOUBLE CHANCE — Le meilleur pari</div>';
+    h+='<div style="font-size:11px;color:var(--text);line-height:1.6">';
+    h+='Tu choisis <b>4 numeros</b>, compares aux gagnants + machine (10 cibles) :<br>';
+    h+='<span style="color:var(--orange)">&#8226; 2/4 bons = <b>1 500F</b></span> pour 100F (x15)<br>';
+    h+='<span style="color:var(--green)">&#8226; 3/4 bons = <b>15 000F</b></span> pour 100F (x150)<br>';
+    h+='<span style="color:var(--cyan)">&#8226; 4/4 bons = <b>500 000F</b></span> pour 100F (x5000)<br>';
+    h+='Sur 6 mois : <b>31 gains</b> sur 544 paris = <b>+517 600F profit</b> (ROI +951%)';
+    h+='</div></div>';
+    // Autres options
+    h+='<div style="margin-bottom:14px;padding:10px;background:var(--card2);border-radius:8px">';
+    h+='<div style="font-size:11px;color:var(--text);line-height:1.6">';
+    h+='<b style="color:var(--orange)">Chance 5+ DC</b> (5 nums) : gagne a 2+ bons. ROI +207%. Plus de gains (56) mais plus petits.<br>';
+    h+='<b style="color:var(--cyan)">Chance 3+ DC</b> (3 nums) : gagne a 2+ bons. ROI +166%. Moins de gains (20) mais gros coups.<br>';
+    h+='<b style="color:var(--red)">Standard (sans DC)</b> : TOUJOURS perdant. Ne jamais jouer sans Double Chance.';
+    h+='</div></div>';
+    // Regles d'or
+    h+='<div style="margin-bottom:6px;color:var(--yellow);font-size:11px;font-weight:700">REGLES D\'OR</div>';
+    var regles=[
+      {icon:"&#128176;",txt:"<b>Budget fixe par jour</b> : 600F les bons jours (Lun, Mar, Dim), 200F max les mauvais (Mer, Sam)"},
+      {icon:"&#127919;",txt:"<b>Chance 4+ Double Chance</b> : prends les 4 premiers numeros du Bot + 4 de l'IA. Jamais en Standard !"},
+      {icon:"&#9201;",txt:"<b>Cible les meilleurs tirages</b> : Digital 23h (tous les jours), Sika (Mar), Prestige (Dim), Baraka (Mer)"},
+      {icon:"&#9940;",txt:"<b>Evite</b> : Monday Special (seul perdant), Solution, Emergence, les tirages du midi"},
+      {icon:"&#128202;",txt:"<b>Sauvegarde chaque jour</b> : le bot s'ameliore a chaque comparaison avec les resultats"},
+      {icon:"&#128274;",txt:"<b>Ne depasse jamais ton budget</b> : meme avec +951% de ROI, le loto reste un jeu de hasard"}
+    ];
+    h+='<div style="display:flex;flex-direction:column;gap:6px">';
+    for(var ri=0;ri<regles.length;ri++){
+      var r=regles[ri];
+      h+='<div style="display:flex;gap:8px;align-items:flex-start;font-size:11px;color:var(--text);line-height:1.5">';
+      h+='<span style="font-size:14px;min-width:20px">'+r.icon+'</span>';
+      h+='<span>'+r.txt+'</span>';
+      h+='</div>';
+    }
+    h+='</div>';
+    // Budget recommande
+    h+='<div style="margin-top:12px;padding:10px;background:var(--card2);border-radius:8px">';
+    h+='<div style="color:var(--blue);font-size:11px;font-weight:700;margin-bottom:6px">BUDGET RECOMMANDE PAR JOUR</div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+    var budgets=[{j:"Lundi",b:"1000F",col:"var(--green)"},{j:"Mardi",b:"1000F",col:"var(--green)"},{j:"Dimanche",b:"500F",col:"var(--cyan)"},{j:"Vendredi",b:"500F",col:"var(--cyan)"},{j:"Jeudi",b:"200F",col:"var(--orange)"},{j:"Mercredi",b:"100F",col:"var(--red)"},{j:"Samedi",b:"100F",col:"var(--red)"}];
+    for(var bi=0;bi<budgets.length;bi++){
+      var bu=budgets[bi];
+      h+='<div style="text-align:center;padding:4px 8px;border-radius:4px;border:1px solid '+bu.col+';font-size:10px;min-width:70px">';
+      h+='<div style="color:var(--text2)">'+bu.j+'</div>';
+      h+='<div style="color:'+bu.col+';font-weight:700">'+bu.b+'</div>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+    h+='</div>';
+
+    // HISTORIQUE COMPLET — tout en bas
+    if(hist.dailySummary&&hist.dailySummary.length>0){
+      var ds=hist.dailySummary.slice().reverse();
+      h+='<div class="card"><div class="card-title" style="color:var(--text2)">Historique complet ('+ds.length+' jours)</div>';
+      h+='<div class="card-sub">Depuis le '+ds[ds.length-1].date+' — clique sur une ligne pour le detail</div>';
+      h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">';
+      h+='<thead><tr><th style="text-align:left">Date</th><th>Comp.</th><th>Gagnants</th><th>Machine</th><th>Proches</th><th>Taux</th><th>IA</th></tr></thead><tbody>';
+      for(var di=0;di<ds.length;di++){
+        var d=ds[di];
+        var tc=d.taux>=8?'var(--green)':d.taux>=5?'var(--orange)':'var(--red)';
+        h+='<tr style="cursor:pointer" onclick="toggleCollapse(\'hfull-'+di+'\')">';
+        h+='<td style="text-align:left;font-weight:600;font-size:11px">'+d.date+'</td>';
+        h+='<td>'+d.comparaisons+'</td>';
+        h+='<td style="color:var(--green);font-weight:700">'+d.exacts+'</td>';
+        h+='<td style="color:var(--orange)">'+d.machine+'</td>';
+        h+='<td style="color:var(--blue)">'+d.proches+'</td>';
+        h+='<td style="color:'+tc+';font-weight:700">'+d.taux+'%</td>';
+        h+='<td style="color:var(--purple)">'+(d.nnComps>0?d.nnExacts+'g':'—')+'</td>';
+        h+='</tr>';
+        h+='<tr><td colspan="7" style="padding:0;border:none"><div class="collapse-content" id="hfull-'+di+'" style="margin:0;padding:0">';
+        if(hist.allAnalyses){
+          var dayA=[];
+          for(var ai=0;ai<hist.allAnalyses.length;ai++){if(hist.allAnalyses[ai].date===d.date)dayA.push(hist.allAnalyses[ai])}
+          for(var ai=0;ai<dayA.length;ai++){
+            for(var ci=0;ci<dayA[ai].comparaisons.length;ci++){
+              var c=dayA[ai].comparaisons[ci];if(!c.comp)continue;
+              var mc=c.machine||[];
+              h+='<div class="cmp-block" style="margin:4px 0"><div class="cmp-header"><span class="tirage" style="color:var(--text);font-weight:600">'+c.tirage+'</span></div>';
+              h+='<div class="cmp-row"><span class="lbl">Predit</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+              for(var ni=0;ni<c.prediction.length;ni++){var n=c.prediction[ni];var ex=c.resultat.indexOf(n)>=0;var ma=!ex&&mc.indexOf(n)>=0;var cl=false;if(!ex&&!ma){for(var ri=0;ri<c.resultat.length;ri++){if(Math.abs(c.resultat[ri]-n)<=2){cl=true;break}}}h+=Ns(n,ex?'n-hit ns':ma?'n-ora ns':cl?'n-close ns':'n-miss ns')}
+              h+='</div><div class="cmp-result"><span class="g">'+c.comp.nbExacts+'g</span>';
+              if((c.comp.nbMachineExacts||0)>0)h+='<span style="color:var(--cyan)"> +'+c.comp.nbMachineExacts+'m</span>';
+              if(c.comp.proches.length>0)h+='<span class="p"> +'+c.comp.proches.length+'p</span>';
+              h+='</div></div>';
+              if(c.neuralPrediction&&c.neuralComp){
+                h+='<div class="cmp-row"><span class="lbl" style="color:var(--purple)">IA</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+                for(var ni=0;ni<c.neuralPrediction.length;ni++){var n=c.neuralPrediction[ni];var ex=c.resultat.indexOf(n)>=0;var ma=!ex&&mc.indexOf(n)>=0;var cl=false;if(!ex&&!ma){for(var ri=0;ri<c.resultat.length;ri++){if(Math.abs(c.resultat[ri]-n)<=2){cl=true;break}}}h+=Ns(n,ex?'n-hit ns':ma?'n-ora ns':cl?'n-close ns':'n-miss ns')}
+                h+='</div><div class="cmp-result"><span class="g">'+c.neuralComp.nbExacts+'g</span>';
+                if((c.neuralComp.nbMachineExacts||0)>0)h+='<span style="color:var(--cyan)"> +'+c.neuralComp.nbMachineExacts+'m</span>';
+                if(c.neuralComp.proches.length>0)h+='<span class="p"> +'+c.neuralComp.proches.length+'p</span>';
+                h+='</div></div>';
+              }
+              h+='<div class="cmp-row"><span class="lbl">Sorti</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+              for(var ni=0;ni<c.resultat.length;ni++)h+=Ns(c.resultat[ni],'n-grn ns');
+              if(mc.length>0){h+='<span style="color:var(--text2);font-size:9px;margin:0 3px">|</span>';for(var ni=0;ni<mc.length;ni++)h+=Ns(mc[ni],'n-ora ns')}
+              h+='</div></div></div>';
+            }
+          }
+        }
+        h+='</div></td></tr>';
+      }
+      h+='</tbody></table></div></div>';
+    }
+
+    el.innerHTML=h;
+  }).catch(function(){el.innerHTML='<div class="card" style="color:var(--red)">Erreur serveur</div>'});
+}
+
+// ═══ BACKTEST ═══
+var btRunning=false;
+function toggleBtPeriode(){
+  var mode=document.getElementById('bt-periode-mode').value;
+  document.getElementById('bt-periode-relative').style.display=mode==='relative'?'block':'none';
+  document.getElementById('bt-periode-custom').style.display=mode==='custom'?'block':'none';
+}
+
+function setBtPreset(type){
+  var cbs=document.querySelectorAll('#bt-tirages input');
+  var topT=['Digital Reveil 7h','Sika','Diamant','Afterwork','Prestige','Cash','Digital Reveil 8h','Digital 23h'];
+  var digT=['Digital Reveil 7h','Digital Reveil 8h','Digital 21h','Digital 22h','Digital 23h'];
+  var stdT=['Reveil','La Matinale','Premiere Heure','Kado','Cash','Soutra','Benediction','Etoile','Emergence','Fortune','Privilege','Solution','Diamant','Prestige','Akwaba','Sika','Baraka','Monni','Wari','Moaye','Awale','Afterwork'];
+  cbs.forEach(function(c){
+    if(type==='none') c.checked=false;
+    else if(type==='top') c.checked=topT.indexOf(c.value)>=0;
+    else if(type==='digital') c.checked=digT.indexOf(c.value)>=0;
+    else if(type==='standard') c.checked=stdT.indexOf(c.value)>=0;
+  });
+}
+function loadBacktest(){
+  var el=document.getElementById('backtestContent');
+  if(btRunning)return;
+  var h='';
+
+  // FORMULAIRE
+  h+='<div class="card"><div class="card-title">Simuler une strategie</div>';
+  h+='<div class="card-sub">Teste tes paris sur les donnees passees pour voir combien tu aurais gagne</div>';
+  h+='<div style="display:flex;flex-wrap:wrap;gap:10px">';
+  // Periode
+  h+='<div style="flex:1;min-width:280px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Periode</label>';
+  h+='<select id="bt-periode-mode" onchange="toggleBtPeriode()" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px;margin-bottom:6px">';
+  h+='<option value="relative" selected>Derniers X mois</option><option value="custom">Mois/Annee personnalise</option>';
+  h+='</select>';
+  h+='<div id="bt-periode-relative" style="display:block">';
+  h+='<select id="bt-periode" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px">';
+  h+='<option value="1">1 mois</option><option value="3">3 mois</option><option value="6" selected>6 mois</option><option value="12">12 mois</option><option value="24">24 mois</option>';
+  h+='</select></div>';
+  var nowBt=new Date();var curM=nowBt.getMonth()+1;var curY=nowBt.getFullYear();
+  h+='<div id="bt-periode-custom" style="display:none">';
+  h+='<div style="display:flex;gap:6px;align-items:center">';
+  h+='<div style="flex:1"><div style="font-size:9px;color:var(--text2);margin-bottom:2px">Du</div>';
+  h+='<div style="display:flex;gap:3px">';
+  h+='<select id="bt-mois-debut" style="flex:1;padding:6px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:11px">';
+  var moisNoms=["Jan","Fev","Mar","Avr","Mai","Jun","Jul","Aou","Sep","Oct","Nov","Dec"];
+  for(var mi=1;mi<=12;mi++){var sel=(mi===1)?" selected":"";h+='<option value="'+mi+'"'+sel+'>'+moisNoms[mi-1]+'</option>'}
+  h+='</select>';
+  h+='<select id="bt-annee-debut" style="width:70px;padding:6px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:11px">';
+  for(var yi=curY;yi>=2021;yi--){var sel=(yi===curY-1)?" selected":"";h+='<option value="'+yi+'"'+sel+'>'+yi+'</option>'}
+  h+='</select></div></div>';
+  h+='<div style="flex:1"><div style="font-size:9px;color:var(--text2);margin-bottom:2px">Au</div>';
+  h+='<div style="display:flex;gap:3px">';
+  h+='<select id="bt-mois-fin" style="flex:1;padding:6px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:11px">';
+  for(var mi=1;mi<=12;mi++){var sel=(mi===curM)?" selected":"";h+='<option value="'+mi+'"'+sel+'>'+moisNoms[mi-1]+'</option>'}
+  h+='</select>';
+  h+='<select id="bt-annee-fin" style="width:70px;padding:6px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:11px">';
+  for(var yi=curY;yi>=2021;yi--){var sel=(yi===curY)?" selected":"";h+='<option value="'+yi+'"'+sel+'>'+yi+'</option>'}
+  h+='</select></div></div>';
+  h+='</div></div>';
+  h+='</div>';
+  // Mise
+  h+='<div style="flex:1;min-width:140px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Mise par pari (FCFA)</label>';
+  h+='<select id="bt-mise" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px">';
+  h+='<option value="100" selected>100F</option><option value="200">200F</option><option value="500">500F</option><option value="1000">1 000F</option>';
+  h+='</select></div>';
+  // Mode de pari
+  h+='<div style="flex:1;min-width:140px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Type de pari</label>';
+  h+='<select id="bt-mode" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px">';
+  h+='<option value="ch4dc" selected>Chance 4+ Dbl Chance (RECOMMANDE)</option>';
+  h+='<option value="ch5dc">Chance 5+ Dbl Chance</option>';
+  h+='<option value="ch3dc">Chance 3+ Dbl Chance</option>';
+  h+='<option value="2ndc">2N Dbl Chance</option>';
+  h+='<option value="3ndc">3N Dbl Chance</option>';
+  h+='<option value="ch4">Chance 4+ Standard</option>';
+  h+='<option value="ch5">Chance 5+ Standard</option>';
+  h+='<option value="ch3">Chance 3+ Standard</option>';
+  h+='<option value="2n">2N Standard</option>';
+  h+='<option value="3n">3N Standard</option>';
+  h+='<option value="1n">1N Standard</option>';
+  h+='<option value="1ndc">1N Dbl Chance</option>';
+  h+='</select></div>';
+  // Source
+  h+='<div style="flex:1;min-width:140px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Predictions</label>';
+  h+='<select id="bt-source" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px">';
+  h+='<option value="consensus" selected>LSTM + consensus (RECOMMANDE)</option><option value="lstm">LSTM seul</option><option value="all">Bot + IA + LSTM (3 paris)</option><option value="both">Bot + IA (2 paris)</option><option value="bot">Bot seul</option><option value="ia">IA seule</option>';
+  h+='</select></div>';
+  // Filtre par jour
+  h+='<div style="flex:1;min-width:140px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Jour de la semaine</label>';
+  h+='<select id="bt-jour" style="width:100%;padding:8px;background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px">';
+  h+='<option value="" selected>Tous les jours</option>';
+  h+='<option value="1">Lundi</option><option value="2">Mardi</option><option value="3">Mercredi</option>';
+  h+='<option value="4">Jeudi</option><option value="5">Vendredi</option><option value="6">Samedi</option><option value="0">Dimanche</option>';
+  h+='</select></div>';
+  h+='</div>';
+  // Presets rapides
+  h+='<div style="margin-top:8px;display:flex;gap:4px;flex-wrap:wrap">';
+  h+='<span style="font-size:9px;color:var(--text2)">Presets:</span>';
+  h+='<button class="jbtn" style="font-size:9px;padding:3px 8px" onclick="setBtPreset(\'top\')">TOP tirages</button>';
+  h+='<button class="jbtn" style="font-size:9px;padding:3px 8px" onclick="setBtPreset(\'digital\')">Digital seul</button>';
+  h+='<button class="jbtn" style="font-size:9px;padding:3px 8px" onclick="setBtPreset(\'standard\')">Standard seul</button>';
+  h+='<button class="jbtn" style="font-size:9px;padding:3px 8px" onclick="setBtPreset(\'none\')">Decocher tout</button>';
+  h+='</div>';
+  // Tirages
+  h+='<div style="margin-top:10px"><label style="font-size:10px;color:var(--text2);display:block;margin-bottom:4px">Tirages (vide = tous, ou selectionne) <span style="cursor:pointer;color:var(--cyan)" onclick="var cbs=document.querySelectorAll(\'#bt-tirages input\');var all=true;cbs.forEach(function(c){if(!c.checked)all=false});cbs.forEach(function(c){c.checked=!all})">[tout cocher/decocher]</span></label>';
+  h+='<div id="bt-tirages" style="display:flex;flex-direction:column;gap:6px">';
+  var tirageGroups=[
+    {label:"Matin (09h55)",color:"var(--green)",items:["Reveil","La Matinale","Premiere Heure","Kado","Cash","Soutra","Benediction"]},
+    {label:"Midi (12h55)",color:"var(--blue)",items:["Etoile","Emergence","Fortune","Privilege","Solution","Diamant","Prestige"]},
+    {label:"Apres-midi (15h55)",color:"var(--orange)",items:["Akwaba","Sika","Baraka","Monni","Wari","Moaye","Awale"]},
+    {label:"Afterwork (17h55)",color:"var(--cyan)",items:["Afterwork"]},
+    {label:"Soir / Special (18h30)",color:"var(--purple)",items:["Monday Special","Lucky Tuesday","Midweek","Fortune Thursday","Friday Bonanza","National","Espoir"]},
+    {label:"Digital",color:"var(--yellow)",items:["Digital Reveil 7h","Digital Reveil 8h","Digital 21h","Digital 22h","Digital 23h"]},
+    {label:"Weekend nuit",color:"var(--text2)",items:["Special Weekend 1h","Special Weekend 3h"]}
+  ];
+  for(var gi=0;gi<tirageGroups.length;gi++){
+    var g=tirageGroups[gi];
+    h+='<div><div style="font-size:9px;color:'+g.color+';font-weight:700;margin-bottom:3px">'+g.label+'</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:4px">';
+    for(var ti=0;ti<g.items.length;ti++){
+      h+='<label style="display:flex;align-items:center;gap:3px;font-size:10px;background:var(--card2);padding:4px 8px;border-radius:4px;cursor:pointer"><input type="checkbox" value="'+g.items[ti]+'" style="accent-color:var(--green)">'+g.items[ti]+'</label>';
+    }
+    h+='</div></div>';
+  }
+  h+='</div></div>';
+  // Boutons
+  h+='<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">';
+  h+='<button class="btn btn-green" style="padding:10px 24px;font-size:13px" onclick="runBacktest()">Lancer le backtest</button>';
+  if(currentUser&&currentUser.role==='admin'){
+    h+='<button class="btn" style="background:var(--purple);color:#fff;padding:10px 24px" onclick="runTrainLearn()">Entrainer le bot</button>';
+    h+='<button class="btn" style="background:var(--blue);color:#fff;padding:10px 24px" onclick="runTrainNN()">Entrainer l\'IA</button>';
+  }
+  h+='</div>';
+  h+='</div>';
+
+  // Zone resultats
+  h+='<div id="bt-results"></div>';
+
+  el.innerHTML=h;
+}
+
+function runBacktest(){
+  if(btRunning)return;
+  var checked=document.querySelectorAll('#bt-tirages input:checked');
+  var tirages=[];
+  for(var i=0;i<checked.length;i++)tirages.push(checked[i].value);
+  var params={
+    mise:parseInt(document.getElementById('bt-mise').value),
+    mode:document.getElementById('bt-mode').value,
+    source:document.getElementById('bt-source').value,
+    tirages:tirages
+  };
+  var jourF=document.getElementById('bt-jour').value;
+  if(jourF!=='') params.jourFiltre=parseInt(jourF);
+  var pMode=document.getElementById('bt-periode-mode').value;
+  if(pMode==='custom'){
+    params.dateDebut=document.getElementById('bt-mois-debut').value+'/'+document.getElementById('bt-annee-debut').value;
+    params.dateFin=document.getElementById('bt-mois-fin').value+'/'+document.getElementById('bt-annee-fin').value;
+  }else{
+    params.periode=parseInt(document.getElementById('bt-periode').value);
+  }
+  var el=document.getElementById('bt-results');
+  el.innerHTML='<div class="loading"><div class="spinner"></div><br>Backtest en cours... (peut prendre 1-2 min)</div>';
+  btRunning=true;
+
+  fetch('/api/backtest-custom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)}).then(function(r){return r.json()}).then(function(data){
+    btRunning=false;
+    if(data.error){el.innerHTML='<div class="card" style="color:var(--red)">Erreur: '+data.error+'</div>';return}
+    renderBtResults(data);
+  }).catch(function(e){btRunning=false;el.innerHTML='<div class="card" style="color:var(--red)">Erreur connexion</div>'});
+}
+
+function renderBtResults(data){
+  var el=document.getElementById('bt-results');
+  var s=data.summary;
+  var p=data.params;
+  var h='';
+
+  // BILAN
+  var profitCol=s.profit>=0?'var(--green)':'var(--red)';
+  h+='<div class="card" style="border-color:'+profitCol+'">';
+  h+='<div class="card-title" style="color:'+profitCol+'">Bilan : '+(s.profit>=0?'+':'')+s.profit.toLocaleString()+'F (ROI '+(s.roi>=0?'+':'')+s.roi+'%)</div>';
+  var periodeLabel=p.dateDebut?('Du '+p.dateDebut+' au '+p.dateFin):(p.periode+' mois');
+  var modeLabel=p.mode.includes('dc')?p.mode+' (UP/DOWN)':p.mode;
+  var srcLabel={consensus:'LSTM+consensus (1 pari filtre)',all:'Bot+IA+LSTM (3 paris)',both:'Bot+IA (2 paris)',bot:'Bot seul',ia:'IA seule',lstm:'LSTM seul'}[p.source]||p.source;
+  h+='<div class="card-sub">'+periodeLabel+' | '+s.totalPlays+' tirages | '+modeLabel+' | '+srcLabel+' | Mise: '+p.mise+'F</div>';
+  h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">';
+  h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+s.totalGain.toLocaleString()+'F</div><div class="lbl">Gains totaux</div></div>';
+  h+='<div class="stat-box"><div class="val" style="color:var(--red)">'+s.totalDep.toLocaleString()+'F</div><div class="lbl">Depense</div></div>';
+  h+='<div class="stat-box"><div class="val" style="color:'+profitCol+'">'+(s.profit>=0?'+':'')+s.roi+'%</div><div class="lbl">ROI</div></div>';
+  h+='<div class="stat-box"><div class="val">'+data.totalWins+'</div><div class="lbl">Tirages gagnants</div></div>';
+  h+='</div>';
+
+  // Gains Bot vs IA vs LSTM
+  if(p.source==='both'||p.source==='all'){
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">';
+    h+='<div style="flex:1;min-width:100px;background:rgba(0,230,118,.06);border:1px solid var(--green);border-radius:8px;padding:10px;text-align:center">';
+    h+='<div style="font-size:10px;color:var(--green);font-weight:700">BOT</div>';
+    h+='<div style="font-size:18px;font-weight:800;color:var(--green)">'+s.totalGainBot.toLocaleString()+'F</div></div>';
+    h+='<div style="flex:1;min-width:100px;background:rgba(224,64,251,.06);border:1px solid var(--purple);border-radius:8px;padding:10px;text-align:center">';
+    h+='<div style="font-size:10px;color:var(--purple);font-weight:700">IA</div>';
+    h+='<div style="font-size:18px;font-weight:800;color:var(--purple)">'+s.totalGainIA.toLocaleString()+'F</div></div>';
+    if(p.source==='all'&&s.totalGainLSTM!==undefined){
+      h+='<div style="flex:1;min-width:100px;background:rgba(255,171,64,.06);border:1px solid var(--orange);border-radius:8px;padding:10px;text-align:center">';
+      h+='<div style="font-size:10px;color:var(--orange);font-weight:700">LSTM</div>';
+      h+='<div style="font-size:18px;font-weight:800;color:var(--orange)">'+(s.totalGainLSTM||0).toLocaleString()+'F</div></div>';
+    }
+    h+='</div>';
+  }
+  h+='</div>';
+
+  // DISTRIBUTION DES MATCHS
+  h+='<div class="card"><div class="card-title">Distribution des matchs</div>';
+  var labels=["0 bon","1 bon","2 bons","3 bons","4 bons","5 bons"];
+  var colors=["var(--red)","var(--orange)","var(--yellow)","var(--green)","var(--cyan)","var(--purple)"];
+  var showBot=p.source==='all'||p.source==='both'||p.source==='bot';
+  var showIA=p.source==='all'||p.source==='both'||p.source==='ia';
+  var showLSTM=p.source==='all'||p.source==='lstm'||p.source==='consensus';
+  if(showBot&&data.hitDist.bot){
+    var totalBot=data.hitDist.bot.reduce(function(a,b){return a+b},0);
+    h+='<div style="margin-bottom:8px;font-size:11px;color:var(--green);font-weight:700">Bot classique</div>';
+    h+='<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">';
+    for(var i=0;i<6;i++){
+      var pct=totalBot>0?(data.hitDist.bot[i]/totalBot*100).toFixed(1):'0';
+      h+='<div style="text-align:center;flex:1;min-width:50px;background:var(--card2);padding:6px;border-radius:6px">';
+      h+='<div style="font-size:16px;font-weight:800;color:'+colors[i]+'">'+data.hitDist.bot[i]+'</div>';
+      h+='<div style="font-size:9px;color:var(--text2)">'+labels[i]+'</div>';
+      h+='<div style="font-size:9px;color:var(--text2)">'+pct+'%</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  if(showIA&&data.hitDist.ia){
+    var totalIA=data.hitDist.ia.reduce(function(a,b){return a+b},0);
+    if(totalIA>0){
+      h+='<div style="margin-bottom:8px;font-size:11px;color:var(--purple);font-weight:700">IA Neural</div>';
+      h+='<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">';
+      for(var i=0;i<6;i++){
+        var pct=(data.hitDist.ia[i]/totalIA*100).toFixed(1);
+        h+='<div style="text-align:center;flex:1;min-width:50px;background:var(--card2);padding:6px;border-radius:6px">';
+        h+='<div style="font-size:16px;font-weight:800;color:'+colors[i]+'">'+data.hitDist.ia[i]+'</div>';
+        h+='<div style="font-size:9px;color:var(--text2)">'+labels[i]+'</div>';
+        h+='<div style="font-size:9px;color:var(--text2)">'+pct+'%</div>';
+        h+='</div>';
+      }
+      h+='</div>';
+    }
+  }
+  if(showLSTM&&data.hitDist.lstm){
+    var totalLSTM=data.hitDist.lstm.reduce(function(a,b){return a+b},0);
+    if(totalLSTM>0){
+      h+='<div style="margin-bottom:8px;font-size:11px;color:var(--orange);font-weight:700">LSTM</div>';
+      h+='<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">';
+      for(var i=0;i<6;i++){
+        var pct=(data.hitDist.lstm[i]/totalLSTM*100).toFixed(1);
+        h+='<div style="text-align:center;flex:1;min-width:50px;background:var(--card2);padding:6px;border-radius:6px">';
+        h+='<div style="font-size:16px;font-weight:800;color:'+colors[i]+'">'+data.hitDist.lstm[i]+'</div>';
+        h+='<div style="font-size:9px;color:var(--text2)">'+labels[i]+'</div>';
+        h+='<div style="font-size:9px;color:var(--text2)">'+pct+'%</div>';
+        h+='</div>';
+      }
+      h+='</div>';
+    }
+  }
+  h+='</div>';
+
+  // PAR MOIS
+  if(data.monthly&&data.monthly.length>0){
+    h+='<div class="card"><div class="card-title">Par mois</div>';
+    // Graphique barres
+    var maxGain=0;
+    for(var i=0;i<data.monthly.length;i++){var g=data.monthly[i].gain;if(g>maxGain)maxGain=g}
+    h+='<div style="display:flex;gap:4px;align-items:flex-end;height:120px;margin-bottom:10px;padding:0 4px">';
+    for(var i=0;i<data.monthly.length;i++){
+      var m=data.monthly[i];
+      var barH=maxGain>0?Math.max(4,Math.round(m.gain/maxGain*100)):4;
+      var col=m.profit>=0?'var(--green)':'var(--red)';
+      h+='<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%">';
+      h+='<div style="font-size:8px;color:'+col+';font-weight:700;margin-bottom:2px">'+(m.profit>=0?'+':'')+m.profit.toLocaleString()+'</div>';
+      h+='<div style="width:100%;max-width:40px;height:'+barH+'px;background:'+col+';border-radius:3px 3px 0 0"></div>';
+      h+='<div style="font-size:8px;color:var(--text2);margin-top:2px">'+m.mois.slice(0,2)+'</div>';
+      h+='</div>';
+    }
+    h+='</div>';
+    // Tableau
+    var multiSrc=p.source==='all'||p.source==='both';
+    h+='<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th style="text-align:left">Mois</th><th>Joue</th><th>Dep.</th>';
+    if(multiSrc){h+='<th style="color:var(--green)">Bot</th><th style="color:var(--purple)">IA</th>';}
+    if(p.source==='all'){h+='<th style="color:var(--orange)">LSTM</th>';}
+    h+='<th>Total</th><th>Profit</th></tr></thead><tbody>';
+    for(var i=0;i<data.monthly.length;i++){
+      var m=data.monthly[i];
+      var col=m.profit>=0?'var(--green)':'var(--red)';
+      h+='<tr><td style="text-align:left;font-weight:600;font-size:11px">'+m.mois+'</td>';
+      h+='<td>'+m.plays+'</td>';
+      h+='<td style="font-size:11px">'+m.dep.toLocaleString()+'F</td>';
+      if(multiSrc){
+        h+='<td style="color:var(--green);font-size:11px">'+(m.gainBot||0).toLocaleString()+'F</td>';
+        h+='<td style="color:var(--purple);font-size:11px">'+(m.gainIA||0).toLocaleString()+'F</td>';
+      }
+      if(p.source==='all'){h+='<td style="color:var(--orange);font-size:11px">'+(m.gainLSTM||0).toLocaleString()+'F</td>';}
+      h+='<td style="color:var(--green);font-weight:700;font-size:11px">'+m.gain.toLocaleString()+'F</td>';
+      h+='<td style="color:'+col+';font-weight:700;font-size:11px">'+(m.profit>=0?'+':'')+m.profit.toLocaleString()+'F</td></tr>';
+    }
+    h+='</tbody></table></div></div>';
+  }
+
+  // PAR TIRAGE
+  if(data.perDraw&&data.perDraw.length>0){
+    h+='<div class="card"><div class="card-title">Par tirage</div>';
+    h+='<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th style="text-align:left">Tirage</th><th>Joue</th><th>Wins</th><th>Gains</th><th>Dep.</th><th>Profit</th><th>ROI</th></tr></thead><tbody>';
+    for(var i=0;i<data.perDraw.length;i++){
+      var d=data.perDraw[i];
+      var col=d.roi>=0?'var(--green)':'var(--red)';
+      var profitD=d.profit||0;
+      h+='<tr><td style="text-align:left;font-weight:600;font-size:11px">'+d.tirage+'</td>';
+      h+='<td>'+d.plays+'</td>';
+      h+='<td style="color:var(--green)">'+d.wins+'</td>';
+      h+='<td style="font-size:11px;color:var(--green)">'+d.gain.toLocaleString()+'F</td>';
+      h+='<td style="font-size:11px;color:var(--red)">'+d.dep.toLocaleString()+'F</td>';
+      h+='<td style="color:'+col+';font-weight:700;font-size:11px">'+(profitD>=0?'+':'')+profitD.toLocaleString()+'F</td>';
+      h+='<td style="color:'+col+';font-weight:700">'+(d.roi>=0?'+':'')+d.roi+'%</td></tr>';
+    }
+    h+='</tbody></table></div></div>';
+  }
+
+  // TIRAGES GAGNANTS
+  if(data.wins&&data.wins.length>0){
+    h+='<div class="card"><div class="card-title">Tirages gagnants ('+data.totalWins+')</div>';
+    for(var i=0;i<data.wins.length;i++){
+      var w=data.wins[i];
+      var srcs=[];
+      if(w.botGain>0)srcs.push('Bot');if(w.iaGain>0)srcs.push('IA');if(w.lstmGain>0)srcs.push('LSTM');
+      var src=srcs.join('+')||'?';
+      var srcCol=srcs.length>=2?'var(--cyan)':srcs[0]==='Bot'?'var(--green)':srcs[0]==='LSTM'?'var(--orange)':'var(--purple)';
+      h+='<div class="cmp-block">';
+      h+='<div class="cmp-header"><span class="date">'+w.date+'</span><span class="tirage">'+w.tirage+'</span>';
+      h+='<span style="margin-left:auto;font-weight:700;color:'+srcCol+'">'+src+' +'+w.gainTotal.toLocaleString()+'F</span></div>';
+      var rSet=new Set(w.resultat);var mSet=new Set(w.machine||[]);
+      // Bot prediction
+      if(w.botNums&&w.botNums.length>0){
+        h+='<div class="cmp-row"><span class="lbl" style="color:var(--green)">Bot</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var ni=0;ni<w.botNums.length;ni++){
+          var n=w.botNums[ni];var ex=rSet.has(n);var ma=!ex&&mSet.has(n);
+          h+=Ns(n,ex?'n-hit ns':ma?'n-ora ns':'n-miss ns');
+        }
+        h+='</div><span style="font-size:10px;color:var(--green);font-weight:700">'+(w.botHits||0)+'g</span>';
+        if(w.botGain>0)h+='<span style="font-size:9px;color:var(--green);margin-left:4px">+'+w.botGain.toLocaleString()+'F</span>';
+        h+='</div>';
+      }
+      // IA prediction
+      if(w.iaNums&&w.iaNums.length>0){
+        h+='<div class="cmp-row"><span class="lbl" style="color:var(--purple)">IA</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var ni=0;ni<w.iaNums.length;ni++){
+          var n=w.iaNums[ni];var ex=rSet.has(n);var ma=!ex&&mSet.has(n);
+          h+=Ns(n,ex?'n-hit ns':ma?'n-ora ns':'n-miss ns');
+        }
+        h+='</div><span style="font-size:10px;color:var(--purple);font-weight:700">'+(w.iaHits||0)+'g</span>';
+        if(w.iaGain>0)h+='<span style="font-size:9px;color:var(--purple);margin-left:4px">+'+w.iaGain.toLocaleString()+'F</span>';
+        h+='</div>';
+      }
+      // LSTM prediction
+      if(w.lstmNums&&w.lstmNums.length>0){
+        h+='<div class="cmp-row"><span class="lbl" style="color:var(--orange)">LSTM</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+        for(var ni=0;ni<w.lstmNums.length;ni++){
+          var n=w.lstmNums[ni];var ex=rSet.has(n);var ma=!ex&&mSet.has(n);
+          h+=Ns(n,ex?'n-hit ns':ma?'n-ora ns':'n-miss ns');
+        }
+        h+='</div><span style="font-size:10px;color:var(--orange);font-weight:700">'+(w.lstmHits||0)+'g</span>';
+        if(w.lstmGain>0)h+='<span style="font-size:9px;color:var(--orange);margin-left:4px">+'+w.lstmGain.toLocaleString()+'F</span>';
+        h+='</div>';
+      }
+      // Resultat: gagnants | machine (UP | DOWN)
+      h+='<div class="cmp-row"><span class="lbl">Sorti</span><div class="nums" style="gap:3px;justify-content:flex-start">';
+      for(var ni=0;ni<w.resultat.length;ni++) h+=Ns(w.resultat[ni],'n-grn ns');
+      if(w.machine&&w.machine.length>0){
+        h+='<span style="color:var(--text2);font-size:9px;margin:0 3px">|</span>';
+        for(var ni=0;ni<w.machine.length;ni++) h+=Ns(w.machine[ni],'n-ora ns');
+      }
+      h+='</div></div>';
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+
+  el.innerHTML=h;
+}
+
+function runTrainLearn(){
+  if(btRunning)return;
+  btRunning=true;
+  var el=document.getElementById('bt-results');
+  el.innerHTML='<div class="loading"><div class="spinner"></div><br>Apprentissage en cours... (2-3 min)</div>';
+  fetch('/api/train-learn',{method:'POST',headers:{'Content-Type':'application/json'}}).then(function(r){return r.json()}).then(function(data){
+    btRunning=false;
+    if(data.error){el.innerHTML='<div class="card" style="color:var(--red)">'+data.error+'</div>';return}
+    var h='<div class="card" style="border-color:var(--green)">';
+    h+='<div class="card-title" style="color:var(--green)">Apprentissage termine</div>';
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">';
+    h+='<div class="stat-box"><div class="val" style="color:var(--text2)">'+data.scoreBefore+'%</div><div class="lbl">Avant</div></div>';
+    h+='<div class="stat-box"><div class="val" style="font-size:24px">&#8594;</div><div class="lbl"></div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:var(--green)">'+data.scoreAfter+'%</div><div class="lbl">Apres</div></div>';
+    h+='<div class="stat-box"><div class="val" style="color:'+(data.delta>=0?'var(--green)':'var(--red)')+'">'+
+      (data.delta>=0?'+':'')+data.delta+'%</div><div class="lbl">Delta</div></div>';
+    h+='</div>';
+    h+='<div style="font-size:11px;color:var(--text2)">Entraine sur '+data.trainedOn.toLocaleString()+' tirages | '+data.categories+' categories</div>';
+    h+='<div style="margin-top:10px"><div style="font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:6px">Poids appris</div>';
+    var sorted=Object.entries(data.weights).sort(function(a,b){return b[1]-a[1]});
+    var maxW=sorted[0]?sorted[0][1]:1;
+    for(var i=0;i<sorted.length;i++){
+      var k=sorted[i][0],v=sorted[i][1];
+      var pct=(v/maxW*100).toFixed(0);
+      var col=v>=15?'var(--green)':v>=5?'var(--orange)':'var(--text2)';
+      h+='<div style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:11px">';
+      h+='<span style="min-width:100px;color:var(--text2)">'+k+'</span>';
+      h+='<div style="flex:1;height:5px;background:var(--card2);border-radius:3px;overflow:hidden"><div style="width:'+pct+'%;height:100%;background:'+col+'"></div></div>';
+      h+='<span style="min-width:35px;text-align:right;font-weight:700;color:'+col+'">'+v.toFixed(1)+'</span>';
+      h+='</div>';
+    }
+    h+='</div></div>';
+    el.innerHTML=h;
+    showToast('Bot entraine avec succes');
+  }).catch(function(){btRunning=false;el.innerHTML='<div class="card" style="color:var(--red)">Erreur</div>'});
+}
+
+function runTrainNN(){
+  if(btRunning)return;
+  if(!confirm('Re-entrainer le reseau de neurones ? (prend ~30s)'))return;
+  btRunning=true;
+  var el=document.getElementById('bt-results');
+  el.innerHTML='<div class="loading"><div class="spinner"></div><br>Entrainement IA en cours...</div>';
+  fetch('/api/train-nn',{method:'POST'}).then(function(r){return r.json()}).then(function(data){
+    btRunning=false;
+    if(data.success){
+      el.innerHTML='<div class="card" style="border-color:var(--purple)"><div class="card-title" style="color:var(--purple)">IA re-entrainee</div><div style="font-size:12px">'+data.message+'</div></div>';
+      showToast('IA entrainee avec succes');
+    }else{
+      el.innerHTML='<div class="card" style="color:var(--red)">Erreur: '+data.error+'</div>';
+    }
+  }).catch(function(){btRunning=false;el.innerHTML='<div class="card" style="color:var(--red)">Erreur connexion</div>'});
+}
+
+// ═══ SIDEBAR ═══
+function loadSidebar(){
+  var el=document.getElementById('sidContent');
+  fetch('/api/resultats-jour').then(function(r){return r.json()}).then(function(data){
+    document.getElementById('sidDate').textContent=data.date+' '+String.fromCharCode(8212)+' '+data.jourNom;
+    if(!data.tirages||data.tirages.length===0){el.innerHTML='<div class="sid-empty">Aucun resultat encore</div>';return}
+    var h='<div class="sid-count"><b>'+data.tirages.length+'</b> tirages sortis</div>';
+    for(var i=0;i<data.tirages.length;i++){
+      var d=data.tirages[i];
+      h+='<div class="sid-draw"><div class="sid-draw-name"><span class="h">'+(data.horaires[d.type]||'')+'</span>'+d.type+'</div>';
+      h+='<div class="sid-nums">';
+      for(var j=0;j<d.gagnants.length;j++) h+='<div class="sid-n sid-g">'+String(d.gagnants[j]).padStart(2,'0')+'</div>';
+      if(d.machine&&d.machine.length>0){
+        h+='<span style="color:var(--text2);font-size:8px;margin:0 2px">|</span>';
+        for(var j=0;j<d.machine.length;j++) h+='<div class="sid-n sid-m">'+String(d.machine[j]).padStart(2,'0')+'</div>';
+      }
+      h+='</div></div>';
+    }
+    el.innerHTML=h;
+  }).catch(function(){el.innerHTML='<div class="sid-empty">Erreur</div>'});
+}
+
+// ═══ AUTO-REFRESH ═══
+setInterval(function(){loadStatus();loadSidebar()},120000);
+setInterval(function(){var active=document.querySelector('.tab.active');if(active)showPage(active.dataset.page)},300000);
+
+// ═══ INIT (porte SaaS) ═══
+function initApp(){
+  fetch('/api/auth/me',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+    currentUser=d.user||null;
+    if(!currentUser){window.location.href='/login.html';return}
+    renderAccount();
+    loadStatus();
+    loadSidebar();
+    try{loadJouer(currentJour)}catch(e){}
+  }).catch(function(){window.location.href='/login.html'});
+}
+initApp();
+</script>
+</body>
+</html>

@@ -1,2 +1,6 @@
 node_modules/
 *.xlsx
+users.json
+.auth_secret
+data/
+mes_paris.json
