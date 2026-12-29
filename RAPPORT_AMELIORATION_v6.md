@@ -166,3 +166,32 @@ Avec la règle DC correcte, l'espérance mesurée (fold C, Digital) est négativ
 | Comptage DC | somme (faux) | **max (règle réelle)** |
 
 Le « hors norme » honnête de cette version : le meilleur avantage par numéro jamais mesuré sur cette base (×1,25 sur Digital récent, ×1,18 sur les heures sélectionnées avec 10 numéros), un moteur qui sait dire quelles heures ne pas jouer, et des gains de paris enfin calculés avec la vraie règle du jeu.
+
+---
+
+## 9. Expériences 19–20 — composition du pool confirmée, NN évalué honnêtement
+
+### 9.1 Expérience 19 : grille de composition du pool Digital
+
+Le pool v7 mélange gagnants et machine à 50/50 (α = part gagnants), decay à demi-vie 1 000 tirages, pool24 démarrant en 2024, tiers égaux entre les trois composantes. Grille walk-forward (Digital, folds B et C) : α ∈ {0 ; 0,25 ; 0,5 ; 0,75 ; 1} × demi-vie ∈ {500, 1 000, 2 000}, puis poids des composantes (10 jeux) × année de départ {2023, 2024, 2025}.
+
+Résultat : **la configuration actuelle est la meilleure B+C** (précision@5 Digital 6,90 % ×1,242) et aucun des 45 réglages testés ne la bat sur B **et** C à la fois (les écarts des concurrents sont ≤ 0,05 pt, dans le bruit). Le 50/50 gagnants/machine est confirmé — cohérent avec un biais de pool commun aux deux tirages — de même que le départ 2024 (le biais est apparu en 2024) et les tiers égaux. Fait notable : chaque composante seule fait presque aussi bien (decay seul : 6,86 %), le signal est une fréquence robuste plutôt qu'un réglage fin. **Aucun changement.**
+
+### 9.2 Expérience 20 : le réseau de neurones, évalué sans fuite
+
+Les évaluations précédentes du NN (expérience 14 : précision@5 ×1,057) utilisaient le modèle sauvegardé, entraîné sur les tirages récents — y compris ceux évalués. Ici, le NN est réentraîné **uniquement sur les tirages avant le fold C** (mêmes hyperparamètres que la production : 48→24, 5 époques), puis évalué en aveugle sur 1 787 tirages du fold C (1 sur 3).
+
+| Modèle (fold C, honnête) | Précision@5 | Précision@10 |
+|---|---|---|
+| Bot v7 seul | 6,39 % (×1,150) | 6,23 % (×1,121) |
+| NN honnête seul | 5,56 % (×1,001) | 5,62 % (×1,012) |
+| Bot 67 % + NN 33 % | 6,48 % (×1,166) | 6,24 % (×1,123) |
+| Bot 50 % + NN 50 % | 6,45 % (×1,160) | 6,30 % (×1,133) |
+
+Le NN honnête est **au niveau du hasard** (Digital : ×1,020@10 ; probabilités quasi plates 0,328–0,354 ; perte d'entraînement stagnante à 0,645). Son ×1,057 de l'expérience 14 était de la fuite. La fusion Bot+NN égale le Bot seul à 0,1 pt près (bruit d'échantillonnage) : le NN départage les numéros proches sans dégrader le rendement, mais n'apporte aucun avantage propre. Même diagnostic attendu pour le LSTM (probabilités mesurées quasi plates ; évaluation honnête non refaite, coût d'entraînement élevé).
+
+**Décision** : conserver les poids de fusion 50/25/25 (l'utilisateur exige les trois sources combinées ; le rendement mesuré est celui du Bot, préservé — c'est exactement ce que l'expérience 14 avait établi, désormais confirmé sans fuite). Aucun changement de poids sur des écarts non significatifs. Conséquence assumée : la Fusion-10 vaut le top-10 du Bot, et ce sont les profils horaires (section 8) qui portent le gain de sélection, pas le NN.
+
+### 9.3 Pourquoi pas un NN « pool » ?
+
+Les features actuelles du NN sont par type (tops de critères), alors que le signal validé est la fréquence du pool Digital — un NN entraîné sur les fréquences du pool ne pourrait au mieux que reproduire le Bot, qui les exploite déjà directement avec des poids validés. Gain espéré ≈ 0, risque de surapprentissage élevé : écarté.
