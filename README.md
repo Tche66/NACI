@@ -42,16 +42,20 @@ Puis inscrivez-vous avec ce numéro. Le compte recevra automatiquement le rôle 
 
 ### Gratuit
 
-- prédictions et heures ★ ;
-- Mon Jeu, budget quotidien et bilan personnel ;
+- prédictions **du jour uniquement** et heures ★ ;
+- Mon Jeu, budget quotidien et bilan personnel, limité à **5 paris créés par jour** ;
 - alertes de nouvelles heures ★ ;
 - backtest automatique intégré aux prédictions.
 
 ### Premium
 
+- prédictions des jours suivants (les 7 jours de l’interface) ;
+- paris illimités par jour ;
+- simulateur de backtest personnalisé via `/api/backtest-custom` ;
 - paires fortes via `/api/paires/:jour` ;
 - couverture statistique via `/api/couverture/:jour` ;
-- analyses avancées de performance via `/api/performance`.
+- analyses avancées de performance via `/api/performance` ;
+- fréquences, distribution et état d’apprentissage (`/api/frequence`, `/api/distribution`, `/api/learn-state`).
 
 Les endpoints Premium renvoient `402 Payment Required` pour un compte gratuit.
 

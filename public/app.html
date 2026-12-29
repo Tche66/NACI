@@ -330,7 +330,7 @@ function loadJouer(jour){
     fetch('/api/paires/'+jour).then(function(r){return r.json()}).catch(function(){return null})
   ]).then(function(results){
     var data=results[0],pData=results[1];
-    if(data.error){el.innerHTML='<div class="card">'+data.error+'</div>';return}
+    if(data.error){ if(data.error.indexOf('Premium')>=0){ el.innerHTML='<div class="card" style="border-color:var(--orange)"><div class="card-title" style="color:var(--orange)">&#128274; Fonction Premium</div><div class="card-sub">'+data.error+'</div><button class="btn btn-green" onclick="activatePremiumDemo()">Activer le Premium (démo)</button></div>'; } else { el.innerHTML='<div class="card">'+data.error+'</div>'; } return; }
 
     var h='';
     var superC=null,neuralC=null,otherC=[];
@@ -755,6 +755,10 @@ function loadMonJeu(){
     h+='<input type="number" id="mjBudget" value="'+budActuel+'" min="0" step="100" onchange="mjSetBudget(parseInt(this.value)||0)" style="background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;width:120px">';
     h+='<span style="font-size:11px;color:var(--text2)">FCFA/jour — deja mise aujourd\'hui: <b style="color:var(--text)">'+fmtF(spentTodayMJ)+'</b>'+(budActuel>0?' / plafond: <b style="color:var(--orange)">'+fmtF(budActuel)+'</b>':'')+'</span>';
     h+='</div></div>';
+
+    if(!isPremiumUser()){
+      h+='<div style="margin-bottom:12px;padding:10px 12px;background:rgba(255,171,64,.08);border:1px solid rgba(255,171,64,.3);border-radius:8px;font-size:11px;color:var(--text2)">&#128274; <b style="color:var(--orange)">Plan Gratuit : 5 paris/jour maximum.</b> Premium = paris illimités, prédictions des jours suivants, paires fortes, couverture et simulateur de backtest. <button class="jbtn active" style="font-size:10px;padding:4px 10px" onclick="activatePremiumDemo()">Passer Premium (démo)</button></div>';
+    }
 
     // PREVIEW: numeros et gains possibles
     h+='<div id="mjPreview" style="margin-bottom:12px"></div>';
@@ -1479,6 +1483,10 @@ function setBtPreset(type){
 function loadBacktest(){
   var el=document.getElementById('backtestContent');
   if(btRunning)return;
+  if(!isPremiumUser()){
+    el.innerHTML='<div class="card" style="border-color:var(--orange)"><div class="card-title" style="color:var(--orange)">&#128274; Simulateur de backtest — Premium</div><div class="card-sub">Le simulateur de stratégies personnalisées est réservé au plan Premium : choisissez période, tirage, type de pari et source, puis voyez le ROI détaillé sur les données passées. Le backtest automatique reste visible gratuitement dans l’onglet Jouer.</div><button class="btn btn-green" onclick="activatePremiumDemo()">Activer le Premium (démo)</button></div>';
+    return;
+  }
   var h='';
 
   // FORMULAIRE

@@ -369,3 +369,17 @@ Correction demandée après la première version SaaS : l'identifiant de compte 
 Vérifications sur serveur de test local : inscription admin en format national → rôle `admin` via `NACI_ADMIN_PHONES` ; réinscription du même numéro en format international → refus de doublon ; connexion avec l'autre format → succès ; adresse e-mail à l'inscription → erreur « numéro invalide » ; mauvais mot de passe → refus générique ; `/api/admin/users` renvoie les numéros ; prédictions après connexion par téléphone → `200`. Données de test nettoyées après essai.
 
 Limite assumée du « sans OTP » : la possession du numéro n'est pas prouvée cryptographiquement — n'importe qui peut créer un compte avec un numéro qui n'est pas le sien, et un numéro oublié ne peut pas être récupéré par SMS. C'est le choix explicite demandé pour garder l'inscription immédiate ; un OTP pourra être ajouté plus tard sans changer le modèle de données (le champ `phone` normalisé est déjà la clé de compte).
+
+---
+
+## 19. Restrictions du plan Gratuit renforcées (pousser vers le Premium)
+
+Objectif : le gratuit doit rester utile pour découvrir le moteur, mais les fonctions qui créent de la valeur quotidienne doivent basculer côté Premium. Toutes les restrictions ci-dessous sont appliquées **côté serveur** (réponse `402`), pas seulement masquées dans l'interface.
+
+- **Prédictions du jour uniquement en Gratuit** : `/api/predictions/:jour` accepte le jour courant pour un compte gratuit ; tout autre jour (les boutons « Demain » et jours suivants de l'interface) renvoie `402`. Le Premium débloque les 7 jours affichés.
+- **Plafond de 5 paris créés par jour en Gratuit** (`FREE_DAILY_BET_LIMIT = 5`) dans `POST /api/placer-pari`, compté sur les paris créés aujourd'hui (heure locale du serveur) et appliqué avant la création, après le garde-fou budget personnel existant. Le message de refus indique explicitement la limite et l'avantage Premium ; Mon Jeu affiche aussi un encadré orange rappelant la limite en gratuit.
+- **Simulateur de backtest personnalisé réservé au Premium** : `POST /api/backtest` et `POST /api/backtest-custom` sont verrouillés (`requirePremium`), et l'onglet Backtest affiche une carte verrouillée aux comptes gratuits. Le **backtest automatique** intégré à l'accueil Jouer reste gratuit : c'est la vitrine qui donne envie d'aller plus loin.
+- **Statistiques avancées réservées au Premium** : `/api/frequence`, `/api/distribution` et `/api/learn-state` passent en `requirePremium` (en plus des paires, couverture et performance déjà verrouillées en §17).
+- La page publique et le README décrivent désormais précisément l'écart gratuit/premium (jours suivants, paris illimités, simulateur) pour que la valeur du Premium soit comprise avant même l'inscription.
+
+Vérifications sur le serveur de l'aperçu avec le compte gratuit de test (`+225 07 00 00 00 01`) : prédictions du jour → `200` ; prédictions de demain → `402` ; `/api/backtest-custom`, `/api/frequence`, `/api/learn-state` → `402` ; 5 paris créés OK, 6ᵉ refusé avec le message de limite ; après activation Premium (démo), les prédictions de demain repassent à `200`. Le compte de test a ensuite été repassé en gratuit et ses paris de test effacés.

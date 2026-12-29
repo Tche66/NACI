@@ -1010,6 +1010,7 @@ function requireAdmin(req, res) {
   req.user = u;
   return u;
 }
+const FREE_DAILY_BET_LIMIT = 5;
 const SAAS_GUARDED = ["/api/predictions/", "/api/paires/", "/api/couverture/", "/api/performance", "/api/backtest", "/api/backtest-custom", "/api/train-learn", "/api/train-nn", "/api/save-predictions", "/api/compare-now", "/api/paris-table", "/api/mes-paris", "/api/placer-pari", "/api/supprimer-pari", "/api/learn-state", "/api/historique"];
 app.use((req, res, next) => {
   if (req.method === "OPTIONS") return next();
@@ -1149,6 +1150,11 @@ app.get("/api/predictions/:jour", (req, res) => {
   const db = loadDB();
   if (db.draws.length === 0) return res.json({ error: "Base vide" });
   const jour = parseInt(req.params.jour);
+  // Plan Gratuit: predictions du jour uniquement — jours suivants reserves au Premium
+  const predUser = req.user || sessionUser(req);
+  if (predUser && predUser.plan !== "premium" && predUser.role !== "admin" && jour !== new Date().getDay()) {
+    return res.status(402).json({ error: "Fonction Premium : les predictions des jours suivants sont reservees au plan Premium. Le plan Gratuit donne les predictions du jour." });
+  }
   const tiragesInfo = getTiragesJour(jour);
   const learnState = loadLearnState();
 
@@ -1363,18 +1369,21 @@ app.get("/api/couverture/:jour", (req, res) => {
 });
 
 app.get("/api/frequence", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const db = loadDB();
   if (db.draws.length === 0) return res.json({ error: "Base vide" });
   res.json(analyseFrequence(db.draws));
 });
 
 app.get("/api/distribution", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const db = loadDB();
   if (db.draws.length === 0) return res.json({ error: "Base vide" });
   res.json(analyseDistribution(db.draws));
 });
 
 app.post("/api/backtest", (req, res) => {
+  if (!requirePremium(req, res)) return;
   try {
     const state = learnAndAdapt();
     if (!state) return res.json({ error: "Pas assez de donnees" });
@@ -1383,6 +1392,7 @@ app.post("/api/backtest", (req, res) => {
 });
 
 app.post("/api/backtest-custom", (req, res) => {
+  if (!requirePremium(req, res)) return;
   try {
     const { periode = 6, tirages = [], mise = 100, mode = "chance3", source = "both", dateDebut, dateFin, jourFiltre } = req.body || {};
     const db = loadDB();
@@ -1629,6 +1639,7 @@ app.post("/api/train-nn", (req, res) => {
 });
 
 app.get("/api/learn-state", (req, res) => {
+  if (!requirePremium(req, res)) return;
   const state = loadLearnState();
   const progression = (state.performanceLog || []).map(p => ({
     date: p.date,
@@ -1948,6 +1959,18 @@ app.post("/api/placer-pari", (req, res) => {
     const spentToday = data.bets.filter(b => b.date === dateStr).reduce((s, b) => s + (b.stakeTotal || b.mise), 0);
     if (spentToday + stakeTotal > dailyCap) {
       return res.json({ error: "Garde-fou budget: plafond journalier de " + dailyCap + " FCFA atteint (" + spentToday + " deja mis aujourd'hui, ce pari couterait " + stakeTotal + ").", budget: true });
+    }
+  }
+
+  // Plan Gratuit: plafond de creation de paris par jour (Premium = illimite)
+  const planUser = req.user || sessionUser(req);
+  if (planUser && planUser.plan !== "premium" && planUser.role !== "admin") {
+    const createdToday = data.bets.filter(b => {
+      const d = new Date(b.createdAt || "");
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    }).length;
+    if (createdToday >= FREE_DAILY_BET_LIMIT) {
+      return res.json({ error: "Limite du plan Gratuit : " + FREE_DAILY_BET_LIMIT + " paris par jour maximum (" + createdToday + " crees aujourd'hui). Passez au Premium pour jouer sans limite.", premium: true });
     }
   }
 
