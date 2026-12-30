@@ -1,0 +1,29 @@
+name: NACI cron update (Render)
+
+on:
+  schedule:
+    # Toutes les 15 minutes : reveille un service Render free et declenche
+    # la mise a jour des tirages cote serveur (/api/cron-update).
+    # NB : les schedules GitHub Actions ne tournent que depuis la branche
+    # par defaut (main) ; ce workflow devient donc actif apres merge.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-cron-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call /api/cron-update on Render
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          NACI_BASE_URL: https://naci-api.onrender.com
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "Missing repository secret CRON_SECRET (same value as Render env)."
+            exit 1
+          fi
+          curl -fsS --retry 2 --retry-delay 5 --max-time 180 \
+            "$NACI_BASE_URL/api/cron-update?secret=$CRON_SECRET"
+          echo

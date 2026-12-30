@@ -9,6 +9,11 @@ services:
     name: naci
     runtime: node
     branch: arena/06f5371b-naci
+    # Meme region que Neon (Francfort) pour limiter la latence.
+    # NB : changer de region sur un service existant demande de recreer le service.
+    region: frankfurt
+    # Toujours actif (pas de sleep comme le plan free).
+    plan: starter
     buildCommand: npm install
     startCommand: npm start
     envVars:

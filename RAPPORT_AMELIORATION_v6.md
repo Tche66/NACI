@@ -417,3 +417,16 @@ DATABASE_URL="postgresql://..." npm run db:migrate       # import users/paris/bu
 `render.yaml` décrit le service Render (`arena/06f5371b-naci`, `npm install` → `npm start`) avec les variables secrètes en `sync: false` à remplir dans le tableau de bord : `DATABASE_URL`, `NACI_AUTH_SECRET`, `NACI_ADMIN_PHONES`, `CRON_SECRET`, et `NACI_ALLOW_DEMO_PREMIUM=false` tant que le paiement réel n’est pas branché.
 
 Vérifications effectuées dans le sandbox (sans vos identifiants Neon, qui ne doivent jamais transiter par le chat) : syntaxe serveur + script OK ; repli JSON testé en réel (login existant, inscription d'un numéro temporaire, pari créé, remise en gratuit/nettoyage ensuite) ; `npm run db:migrate:dry` compte bien 2 utilisateurs / 1 pari sur les JSON locaux au moment du test. La connexion Neon réelle reste à valider avec la `DATABASE_URL` définie dans Render. Limite assumée : les JSON du moteur restent éphémères sur un hébergeur sans disque persistant (les données SaaS Neon, elles, persistent).
+
+---
+
+## 22. Production Render vérifiée + cron et région alignés
+
+Le service Render **naci-api.onrender.com** répond correctement en production : `GET /` 200, page de connexion avec le champ téléphone, `/api/status` 200 (16 208 tirages au moment du test), et prédictions sans session en 401 — le mode hybride Neon fonctionne avec les variables définies uniquement côté Render/`.env` local.
+
+Restes à faire traités côté dépôt :
+
+- **`render.yaml`** : le Blueprint déclare désormais `region: frankfurt` (même région que Neon, pour supprimer la latence Oregon↔Francfort) et `plan: starter` (service toujours actif, plus de sleep du free). Attention : la région ne se change pas sur un service existant — il faut recréer le service Render dans la nouvelle région, puis y redéfinir DATABASE_URL et les secrets (jamais dans le chat).
+- **`.github/workflows/cron-update.yml`** : GitHub Actions appelle `GET /api/cron-update?secret=…` sur l’URL Render toutes les 15 minutes (plus déclenchement manuel), ce qui réveille un éventuel service free et force la mise à jour des tirages. Le secret reste un **secret de dépôt GitHub** (`CRON_SECRET`, même valeur que sur Render) : aucune valeur dans le code. Limite GitHub connue : les schedules ne tournent que depuis la branche par défaut, donc ce cron devient actif après fusion de la branche dans `main` (ou immédiatement en mode manuel via l’onglet Actions).
+
+Reste hors code, dans les tableaux de bord : passer effectivement le service en Starter, le recréer à Francfort si l’on veut la région commune, ajouter le secret GitHub `CRON_SECRET`, puis brancher le paiement réel du Premium et, si souhaité, un domaine personnalisé.
