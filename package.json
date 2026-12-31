@@ -7,7 +7,8 @@
     "start": "node server.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "db:migrate": "node scripts/migrate-to-neon.js",
-    "db:migrate:dry": "node scripts/migrate-to-neon.js --dry-run"
+    "db:migrate:dry": "node scripts/migrate-to-neon.js --dry-run",
+    "password:reset": "node scripts/reset-password.js"
   },
   "keywords": [],
   "author": "",

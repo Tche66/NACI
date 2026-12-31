@@ -98,6 +98,7 @@ function renderUsers(users) {
       '</td><td class="muted">' + esc(date) + '</td><td><div class="actions">' +
       '<button class="btn btn-small" ' + (u.plan === 'premium' || isSelf ? 'disabled style="opacity:.45;cursor:not-allowed"' : '') + ' onclick="setPlan(\'' + esc(u.id) + '\',\'premium\')">Premium</button>' +
       '<button class="btn btn-small" ' + (u.plan === 'free' || isSelf ? 'disabled style="opacity:.45;cursor:not-allowed"' : '') + ' onclick="setPlan(\'' + esc(u.id) + '\',\'free\')">Gratuit</button>' +
+      '<button class="btn btn-small" onclick="resetPassword(\'' + esc(u.id) + '\')">Mot de passe</button>' +
       '</div></td></tr>';
   });
   h += '</tbody></table>';
@@ -128,6 +129,21 @@ function setPlan(id, plan) {
     showOk('Plan mis à jour pour ' + (d.user.phone || d.user.identifier || d.user.email || '') + ' : ' + d.user.plan + '.');
     loadData();
   }).catch(() => showErr('Erreur réseau lors de la mise à jour du plan.'));
+}
+function resetPassword(id) {
+  const pw = prompt('Nouveau mot de passe temporaire (8 caracteres minimum) :');
+  if (!pw) return;
+  if (pw.length < 8) { showErr('Mot de passe temporaire trop court (8 caracteres minimum).'); return; }
+  if (!confirm('Definir ce mot de passe temporaire pour cet utilisateur ?')) return;
+  fetch('/api/admin/reset-password', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    credentials:'same-origin',
+    body: JSON.stringify({ id, password: pw })
+  }).then(r => r.json()).then(d => {
+    if (d.error) { showErr(d.error); return; }
+    showOk('Mot de passe temporaire defini pour ' + (d.user.phone || d.user.identifier || d.user.email || '') + '. Transmettez-le lui en securite, il pourra le changer apres connexion.');
+  }).catch(() => showErr('Erreur réseau lors de la réinitialisation.'));
 }
 fetch('/api/auth/me', { credentials:'same-origin' }).then(r => r.json()).then(d => {
   currentAdmin = d.user || null;

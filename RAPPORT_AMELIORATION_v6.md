@@ -430,3 +430,15 @@ Restes à faire traités côté dépôt :
 - **`.github/workflows/cron-update.yml`** : GitHub Actions appelle `GET /api/cron-update?secret=…` sur l’URL Render toutes les 15 minutes (plus déclenchement manuel), ce qui réveille un éventuel service free et force la mise à jour des tirages. Le secret reste un **secret de dépôt GitHub** (`CRON_SECRET`, même valeur que sur Render) : aucune valeur dans le code. Limite GitHub connue : les schedules ne tournent que depuis la branche par défaut, donc ce cron devient actif après fusion de la branche dans `main` (ou immédiatement en mode manuel via l’onglet Actions).
 
 Reste hors code, dans les tableaux de bord : passer effectivement le service en Starter, le recréer à Francfort si l’on veut la région commune, ajouter le secret GitHub `CRON_SECRET`, puis brancher le paiement réel du Premium et, si souhaité, un domaine personnalisé.
+
+---
+
+## 23. Réinitialisation de mot de passe (sans OTP)
+
+Avec des comptes par téléphone et aucun OTP/e-mail, une réinitialisation libre-service prouverait la possession du numéro par rien du tout : elle n’existe donc pas. Trois voies sûres sont implémentées :
+
+- **Changement par l’utilisateur connecté** : bouton « Mot de passe » dans l’app → `POST /api/auth/change-password` vérifie le mot de passe actuel (`verifyPw`), impose 8 caractères minimum et un mot différent, puis réécrit le hash scrypt.
+- **Réinitialisation par l’administrateur** : bouton « Mot de passe » par utilisateur dans `/admin.html` → `POST /api/admin/reset-password` (rôle admin requis) définit un mot de passe temporaire à transmettre à l’utilisateur par un canal sûr ; celui-ci le change ensuite via son compte.
+- **Secours propriétaire** (`scripts/reset-password.js`, `npm run password:reset`) : si même l’admin est verrouillé, le script redéfinit le hash directement — dans Neon quand `DATABASE_URL` est présent, sinon dans `users.json` local. Sans argument, il génère un temporaire de 16 caractères affiché une seule fois dans le terminal.
+
+Vérifications sur l’aperçu avec le compte de test promu admin : mauvais mot de passe actuel refusé ; changement OK puis ancien mot de passe refusé au login ; reset tenté par un non-admin → 403 ; reset admin d’un compte temporaire → connexion avec le temporaire OK ; script de secours local → connexion avec le nouveau mot de passe OK. Compte temporaire supprimé après essai, compte de test revenu à son mot de passe initial.

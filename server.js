@@ -1215,6 +1215,20 @@ app.post("/api/auth/premium", async (req, res) => {
   await saveUsers(data);
   res.json({ success: true, demo: u.role !== "admin", user: publicUser(t) });
 });
+app.post("/api/auth/change-password", async (req, res) => {
+  const u = requireUser(req, res); if (!u) return;
+  const currentPassword = String(req.body?.currentPassword || "");
+  const newPassword = String(req.body?.newPassword || "");
+  if (newPassword.length < 8) return res.json({ error: "Nouveau mot de passe trop court (8 caracteres minimum)" });
+  if (!verifyPw(currentPassword, u.passwordHash)) return res.json({ error: "Mot de passe actuel incorrect" });
+  if (currentPassword === newPassword) return res.json({ error: "Le nouveau mot de passe doit etre different de l'actuel" });
+  const data = loadUsers();
+  const t = data.users.find(x => x.id === u.id);
+  if (!t) return res.json({ error: "Utilisateur introuvable" });
+  t.passwordHash = hashPw(newPassword);
+  await saveUsers(data);
+  res.json({ success: true });
+});
 app.get("/api/admin/users", (req, res) => {
   const u = requireAdmin(req, res); if (!u) return;
   const users = loadUsers().users.map(x => publicUser(x));
@@ -1227,6 +1241,19 @@ app.post("/api/admin/set-plan", async (req, res) => {
   const t = data.users.find(x => x.id === id);
   if (!t) return res.json({ error: "Utilisateur introuvable" });
   t.plan = plan; await saveUsers(data);
+  res.json({ success: true, user: publicUser(t) });
+});
+app.post("/api/admin/reset-password", async (req, res) => {
+  const u = requireAdmin(req, res); if (!u) return;
+  const id = String(req.body?.id || "");
+  const phone = normalizePhone(req.body?.phone || "");
+  const password = String(req.body?.password || "");
+  if (password.length < 8) return res.json({ error: "Mot de passe temporaire trop court (8 caracteres minimum)" });
+  const data = loadUsers();
+  const t = data.users.find(x => x.id === id || (phone && storedPhone(x) === phone));
+  if (!t) return res.json({ error: "Utilisateur introuvable" });
+  t.passwordHash = hashPw(password);
+  await saveUsers(data);
   res.json({ success: true, user: publicUser(t) });
 });
 app.get("/api/admin/stats", (req, res) => {

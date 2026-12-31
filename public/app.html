@@ -169,6 +169,7 @@
       <span id="accountBadge" style="font-size:11px;color:var(--text2);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Compte…</span>
       <button class="btn" id="premiumBtn" onclick="activatePremiumDemo()" style="display:none;background:var(--orange);color:#000">Premium</button>
       <a class="btn" id="adminBtn" href="/admin.html" style="display:none;background:var(--card2);color:var(--green);border:1px solid var(--green);text-decoration:none">Admin</a>
+      <button class="btn" onclick="changePassword()" style="background:var(--card2);color:var(--text);border:1px solid var(--border)">Mot de passe</button>
       <button class="btn" onclick="logout()" style="background:var(--card2);color:var(--text);border:1px solid var(--border)">Déconnexion</button>
     </div>
   </header>
@@ -231,6 +232,17 @@ function activatePremiumDemo(){
     var active=document.querySelector('.tab.active');
     if(active)showPage(active.dataset.page);else loadJouer(currentJour);
   }).catch(function(){showToast('Erreur connexion')});
+}
+
+function changePassword(){
+  var cur=prompt('Mot de passe actuel :');
+  if(!cur)return;
+  var nw=prompt('Nouveau mot de passe (8 caracteres minimum) :');
+  if(!nw)return;
+  fetch('/api/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({currentPassword:cur,newPassword:nw})}).then(function(r){return r.json()}).then(function(d){
+    if(d.error){showToast(d.error,'red');return}
+    showToast('Mot de passe modifié','green');
+  }).catch(function(){showToast('Erreur connexion','red')});
 }
 
 function showPage(id){

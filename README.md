@@ -87,6 +87,14 @@ Sur Windows PowerShell : `$env:DATABASE_URL="postgresql://..." ; npm run db:migr
 
 Déploiement Render : le fichier `render.yaml` décrit le service (branche `arena/06f5371b-naci`, `npm install`, `npm start`). Remplis dans le tableau de bord Render les variables `DATABASE_URL`, `NACI_AUTH_SECRET`, `NACI_ADMIN_PHONES` et `CRON_SECRET` (jamais dans Git), et laisse `NACI_ALLOW_DEMO_PREMIUM=false` tant que le paiement réel n’est pas branché.
 
+## Mots de passe oubliés
+
+Il n’y a pas de réinitialisation libre-service, car les comptes sont par téléphone **sans OTP** : sans SMS ni e-mail, on ne peut pas prouver que la personne est le propriétaire du numéro. Deux voies sûres existent :
+
+- **Utilisateur connecté** : bouton « Mot de passe » dans l’application → `POST /api/auth/change-password`, qui exige le mot de passe actuel.
+- **Administrateur** : dans `/admin.html`, bouton « Mot de passe » par utilisateur → `POST /api/admin/reset-password` définit un mot de passe temporaire (8 caractères minimum), à transmettre à l’utilisateur par un canal sûr ; il le changera ensuite via son compte.
+- **Secours propriétaire** (admin lui-même verrouillé) : `node scripts/reset-password.js +2250700000000 [motDePasse]` — avec `DATABASE_URL`, met à jour Neon ; sans, met à jour `users.json` local. Sans mot de passe fourni, un temporaire est généré et affiché une seule fois dans le terminal : ne le commitez jamais.
+
 ## Données locales à protéger
 
 Les fichiers suivants contiennent des données privées ou des secrets et sont ignorés par Git :
