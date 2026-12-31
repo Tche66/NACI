@@ -342,7 +342,7 @@ async function initNeonStore() {
   if (!process.env.DATABASE_URL) return false;
   const url = process.env.DATABASE_URL;
   const needsSsl = /sslmode=require|neon\.tech|supabase\.co/i.test(url);
-  pgPool = new Pool({ connectionString: url, ssl: needsSsl ? { rejectUnauthorized: false } : false, max: 5 });
+  pgPool = new Pool({ connectionString: url, ssl: needsSsl ? { rejectUnauthorized: false } : false, max: 5, connectionTimeoutMillis: 8000, query_timeout: 15000, idleTimeoutMillis: 30000 });
   await pgPool.query(SAAS_SCHEMA_SQL);
   await refreshUsersCache();
   return true;
@@ -973,7 +973,7 @@ async function catchUpResults() {
 }
 
 // ═══ RETRO-GENERATION DES PREDICTIONS MANQUANTES ═══
-function retroSavePredictions(db) {
+async function retroSavePredictions(db) {
   const history = loadHistory();
   const existingDates = new Set(history.predictions.map(p => p.date));
 
@@ -1003,6 +1003,9 @@ function retroSavePredictions(db) {
     const prevDateDraws = [];
 
     for (const t of tiragesInfo) {
+      // Respirer entre predictions: sans cela, la retro-generation monopolise
+      // Node pendant le demarrage et Render renvoie 502 sur toutes les API.
+      await new Promise(resolve => setImmediate(resolve));
       const realDraw = dayDraws.find(d => d.type === t.nom);
       if (!realDraw) continue; // Pas de resultat = pas de prediction retro
 
@@ -1264,6 +1267,10 @@ app.get("/api/admin/stats", (req, res) => {
 
 
 
+
+app.get("/healthz", (req, res) => {
+  res.json({ ok: true, time: new Date().toISOString() });
+});
 
 app.get("/api/status", (req, res) => {
   const db = loadDB();
@@ -2288,19 +2295,28 @@ if (IS_VERCEL) {
       console.error("[Neon] Echec de connexion, repli JSON local:", e.message);
       if (pgPool) { try { await pgPool.end(); } catch (_) {} pgPool = null; usersCache = null; }
     }
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
     console.log(`\n╔══════════════════════════════════════════════════╗`);
     console.log(`║  LONACI DASHBOARD — http://localhost:${PORT}        ║`);
     console.log(`║  Auto-update activé (toutes les minutes)         ║`);
     console.log(`╚══════════════════════════════════════════════════╝\n`);
-    autoUpdate();
-    const db = loadDB();
-    try { learnAndAdapt(); } catch (e) { console.log("[LEARN] Erreur backtest:", e.message); }
-    loadOrTrainNN(db);
-    loadOrTrainLSTM(db);
-    try { autoSavePredictions(db); } catch (e) { console.log("[AUTO-SAVE] Erreur:", e.message); }
-    try { retroSavePredictions(db); } catch (e) { console.log("[RETRO] Erreur:", e.message); }
-    catchUpResults().catch(e => console.log("[CATCHUP] Erreur:", e.message));
+    // IMPORTANT (Render 502): ne surtout pas lancer les taches lourdes dans le
+    // callback listen(). Elles bloquaient l'event loop avant que les API
+    // puissent repondre. Le serveur ecoute d'abord; les jobs demarrent ensuite.
+    const parsedDelay = parseInt(process.env.NACI_STARTUP_JOB_DELAY_MS, 10);
+    const startupDelayMs = Number.isFinite(parsedDelay) ? Math.max(0, parsedDelay) : 15000;
+    console.log(`[STARTUP] API en ligne. Jobs lourds dans ${startupDelayMs} ms...`);
+    setTimeout(async () => {
+      try { await autoUpdate(); } catch (e) { console.log("[AUTO] Erreur initiale:", e.message); }
+      const db = loadDB();
+      try { learnAndAdapt(); } catch (e) { console.log("[LEARN] Erreur backtest:", e.message); }
+      try { loadOrTrainNN(db); } catch (e) { console.log("[NN] Erreur demarrage:", e.message); }
+      try { loadOrTrainLSTM(db); } catch (e) { console.log("[LSTM] Erreur demarrage:", e.message); }
+      try { autoSavePredictions(db); } catch (e) { console.log("[AUTO-SAVE] Erreur:", e.message); }
+      try { await retroSavePredictions(db); } catch (e) { console.log("[RETRO] Erreur:", e.message); }
+      catchUpResults().catch(e => console.log("[CATCHUP] Erreur:", e.message));
+    }, startupDelayMs);
     });
+    server.on("error", (e) => console.error("[HTTP] Erreur serveur:", e.message));
   })();
 }

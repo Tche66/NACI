@@ -442,3 +442,18 @@ Avec des comptes par téléphone et aucun OTP/e-mail, une réinitialisation libr
 - **Secours propriétaire** (`scripts/reset-password.js`, `npm run password:reset`) : si même l’admin est verrouillé, le script redéfinit le hash directement — dans Neon quand `DATABASE_URL` est présent, sinon dans `users.json` local. Sans argument, il génère un temporaire de 16 caractères affiché une seule fois dans le terminal.
 
 Vérifications sur l’aperçu avec le compte de test promu admin : mauvais mot de passe actuel refusé ; changement OK puis ancien mot de passe refusé au login ; reset tenté par un non-admin → 403 ; reset admin d’un compte temporaire → connexion avec le temporaire OK ; script de secours local → connexion avec le nouveau mot de passe OK. Compte temporaire supprimé après essai, compte de test revenu à son mot de passe initial.
+
+---
+
+## 24. Correctif 502 Render au démarrage
+
+Les erreurs console `502` sur toutes les API (avec `app.html` encore affichée depuis le cache du navigateur) s’expliquent par le démarrage : les tâches lourdes étaient lancées dans le callback `app.listen()`. Sur une instance Render lente, le backtest, l’auto-sauvegarde et surtout la rétro-génération des prédictions monopolisaient l’unique thread Node ; le proxy Render répondait alors `502` tant que l’event loop était bloquée.
+
+Correctif appliqué :
+
+- le serveur écoute immédiatement, puis les jobs lourds sont différés (`NACI_STARTUP_JOB_DELAY_MS`, 15 s par défaut) ;
+- la rétro-génération devient asynchrone et cède la main au serveur entre chaque prédiction (`setImmediate`) ;
+- ajout de `GET /healthz` et `healthCheckPath: /healthz` dans `render.yaml` ;
+- délais explicites sur le pool Neon (`connectionTimeoutMillis`, `query_timeout`) pour ne pas retarder indéfiniment l’écoute si la base est lente à joindre.
+
+Test local avec démarrage forcé (`NACI_STARTUP_JOB_DELAY_MS=1000`) : pendant la rétro-génération, `/healthz` et `/api/status` restent en `200` ; les endpoints signalés (`resultats-jour`, `tirages-du-jour`, `predictions`, `paires`, `semaine`, `historique`, `performance`, `paris-table`, `mes-paris`) répondent correctement (401 sans session, 200 avec session de test).

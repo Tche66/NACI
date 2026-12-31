@@ -16,6 +16,7 @@ services:
     plan: starter
     buildCommand: npm install
     startCommand: npm start
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
         value: production
