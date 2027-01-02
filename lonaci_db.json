@@ -1,6 +1,42 @@
 {
   "draws": [
     {
+      "date": "02/01/2027",
+      "type": "Special Weekend 1h",
+      "gagnants": [
+        2,
+        36,
+        15,
+        45,
+        33
+      ],
+      "machine": [
+        24,
+        72,
+        58,
+        63,
+        47
+      ]
+    },
+    {
+      "date": "02/01/2027",
+      "type": "Special Weekend 3h",
+      "gagnants": [
+        90,
+        17,
+        75,
+        51,
+        71
+      ],
+      "machine": [
+        19,
+        3,
+        20,
+        48,
+        33
+      ]
+    },
+    {
       "date": "01/01/2027",
       "type": "Digital Reveil 7h",
       "gagnants": [
@@ -281791,5 +281827,5 @@
       ]
     }
   ],
-  "lastUpdate": "2027-01-02T00:24:25.051Z"
+  "lastUpdate": "2027-01-02T03:38:01.331Z"
 }
